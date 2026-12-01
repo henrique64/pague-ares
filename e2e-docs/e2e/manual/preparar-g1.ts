@@ -13,9 +13,10 @@
 //      arquivo sair do disco; a API as marca como Excluída), depois apaga as linhas restantes da tabela ExportacaoJob
 //      (SQL local; a API só tira a linha da lista, não a apaga).
 //   3. Monta para fin02, pela API de verdade, as linhas que não dá para fotografar "ao vivo", da mais antiga à mais nova:
-//        Expirada   — exportação pequena Concluída, com o prazo (DataExpiracao) recuado no SQL para um segundo depois do
-//                     pedido; a limpeza que roda ao subir a API (a mesma de produção) a expira e apaga o arquivo. "Excluir"
-//                     não serve mais: agora leva a Excluída, não a Expirada;
+//        Expirada   — exportação pequena Concluída, com as datas recuadas no SQL em 72 horas e o prazo (DataExpiracao)
+//                     posto 48 horas depois da conclusão (a retenção de produção), ou seja, vencido há cerca de 24 horas;
+//                     a limpeza que roda ao subir a API (a mesma de produção) a expira e apaga o arquivo. "Excluir" não
+//                     serve mais: agora leva a Excluída, não a Expirada;
 //        Cancelada  — pedido grande (500 títulos) em andamento, depois cancelado;
 //        Falhou     — outro pedido grande em andamento quando a API é reiniciada (`docker restart pagueares-api`): a
 //                     recuperação da subida o encerra como Falhou, com a mensagem de interrupção.
@@ -171,8 +172,14 @@ log(`Cancelada: exportação ${aCancelar.id}`);
 
 // Falhou: a API é reiniciada com outro pedido grande em andamento
 const aInterromper = await pedidoGrandeEmProcessamento();
-// O prazo da pequena vence um segundo depois do pedido (já passou), e a limpeza da subida da API a expira.
-sql(`update ExportacaoJob set DataExpiracao = dateadd(second, 1, DataCriacao) where IdExportacaoJob = ${pequena.id}`);
+// A pequena é recuada em 72 horas e o prazo fica 48 horas depois da conclusão (retenção de produção), vencido há cerca
+// de 24 horas; a limpeza da subida da API a expira. No UPDATE, o SET lê os valores de antes dele: a conclusão antiga
+// menos 24 horas é a conclusão recuada (-72 h) mais 48 horas.
+sql(
+  "update ExportacaoJob set DataCriacao = dateadd(hour, -72, DataCriacao), DataInicio = dateadd(hour, -72, DataInicio), " +
+    "DataConclusao = dateadd(hour, -72, DataConclusao), DataExpiracao = dateadd(hour, -24, DataConclusao) " +
+    `where IdExportacaoJob = ${pequena.id}`,
+);
 const reinicio = spawnSync("docker", ["restart", "pagueares-api"], { encoding: "utf8" });
 if (reinicio.status !== 0) throw new Error(`docker restart falhou: ${reinicio.stderr}`);
 await esperarApi();

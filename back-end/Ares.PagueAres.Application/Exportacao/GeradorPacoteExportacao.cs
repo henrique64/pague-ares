@@ -57,6 +57,9 @@ namespace Ares.PagueAres.Application.Exportacao
                 ? []
                 : await _fonte.ListarRddvsAsync(filtro, ct);
 
+            // Os nomes do LEIA-ME são lidos junto das demais leituras, antes de qualquer entrada do ZIP; um erro aqui falha o job.
+            var nomesFiltro = await _fonte.BuscarNomesDoFiltroAsync(filtro, ct);
+
             var idsRddv = rddvs.Select(r => r.Id).Distinct().ToList();
             IReadOnlyList<DespesaRddvExportacao> despesas = idsRddv.Count == 0
                 ? []
@@ -151,7 +154,7 @@ namespace Ares.PagueAres.Application.Exportacao
                 await using (var entrada = zip.CreateEntry(ArquivoLeiaMe, CompressionLevel.Fastest).Open())
                 {
                     await entrada.WriteAsync(BomUtf8, ct);
-                    await entrada.WriteAsync(new UTF8Encoding(false).GetBytes(MontarLeiaMe(idExportacao, geradoEm, _fuso.Rotulo(geradoEm), filtro, totais)), ct);
+                    await entrada.WriteAsync(new UTF8Encoding(false).GetBytes(MontarLeiaMe(idExportacao, geradoEm, _fuso.Rotulo(geradoEm), filtro, nomesFiltro, totais)), ct);
                 }
             }
 
@@ -267,7 +270,8 @@ namespace Ares.PagueAres.Application.Exportacao
             return bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
         }
 
-        private static string MontarLeiaMe(int idExportacao, DateTimeOffset geradoEm, string rotuloFuso, FiltroExportacaoDto filtro, TotaisPacoteExportacao totais)
+        private static string MontarLeiaMe(int idExportacao, DateTimeOffset geradoEm, string rotuloFuso, FiltroExportacaoDto filtro,
+            NomesFiltroExportacao nomesFiltro, TotaisPacoteExportacao totais)
         {
             var texto = new StringBuilder();
             texto.Append("PagueAres - Exportação de títulos com anexos\r\n");
@@ -292,7 +296,7 @@ namespace Ares.PagueAres.Application.Exportacao
                 $"{totais.Anexos} anexo(s) ({FormatarTamanho(totais.BytesAnexos)}).\r\n");
             texto.Append("\r\n");
             texto.Append("Filtros usados:\r\n");
-            foreach (var linha in DescreverFiltros(filtro))
+            foreach (var linha in DescreverFiltros(filtro, nomesFiltro))
             {
                 texto.Append("- ").Append(linha).Append("\r\n");
             }
@@ -300,39 +304,59 @@ namespace Ares.PagueAres.Application.Exportacao
             return texto.ToString();
         }
 
-        private static IEnumerable<string> DescreverFiltros(FiltroExportacaoDto f)
+        private static IEnumerable<string> DescreverFiltros(FiltroExportacaoDto f, NomesFiltroExportacao nomes)
         {
+            // Os rótulos repetem, letra por letra, os mat-label de front-end/src/app/exportacoes/exportacoes.component.html, e as
+            // opções repetem as de front-end/src/app/exportacoes/exportacoes.component.ts. Mudar um lado exige mudar o outro e o
+            // teste Gerar_LeiaMe_FiltrosUsadosRepetemLetraPorLetraOsRotulosDoFormulario.
             yield return "Tipo de título: " + f.TipoTitulo switch
             {
-                TipoTituloExportacao.Solicitacao => "somente solicitações",
-                TipoTituloExportacao.Rddv => "somente RDDVs",
-                _ => "solicitações e RDDVs"
+                TipoTituloExportacao.Solicitacao => "Solicitação",
+                TipoTituloExportacao.Rddv => "RDDV",
+                _ => "Ambos (Solicitações e RDDVs)"
             };
 
-            if (f.Codigo is > 0) yield return $"Código (Id do título): {f.Codigo}";
-            if (!string.IsNullOrWhiteSpace(f.NumeroDocumento)) yield return $"Nº do documento: {TextoEmLinha(f.NumeroDocumento)}";
+            if (f.Codigo is > 0) yield return $"Código: {f.Codigo}";
+            // Texto livre: o que sobra vazio depois da limpeza (só controles ou marcas) some, como o filtro vazio ou só de espaços.
+            var numeroDocumento = TextoLivre(f.NumeroDocumento);
+            if (numeroDocumento.Length > 0) yield return $"Nº do documento (só Solicitação): {numeroDocumento}";
 
             var periodo = Periodo(f.DataSolicitacaoInicio, f.DataSolicitacaoFim);
-            if (periodo is not null) yield return "Data da solicitação (no RDDV, data de cadastro): " + periodo;
+            if (periodo is not null) yield return "Período da solicitação (RDDV: cadastro): " + periodo;
             periodo = Periodo(f.DataVencimentoInicio, f.DataVencimentoFim);
-            if (periodo is not null) yield return "Data de vencimento: " + periodo;
+            if (periodo is not null) yield return "Período de vencimento: " + periodo;
             periodo = Periodo(f.DataAprovacaoFinanceiroInicio, f.DataAprovacaoFinanceiroFim);
-            if (periodo is not null) yield return "Data de aprovação do financeiro: " + periodo;
+            if (periodo is not null) yield return "Período de aprovação do financeiro: " + periodo;
 
-            if (f.IdSolicitante is > 0) yield return $"Solicitante (Id do usuário): {f.IdSolicitante}";
-            if (f.IdAtribuido is > 0) yield return $"Atribuído a (Id do usuário): {f.IdAtribuido}";
-            if (f.IdDepartamento is > 0) yield return $"Departamento (Id): {f.IdDepartamento}";
+            // O nome vem da fonte; sem nome (Id inexistente ou nome vazio), o número sozinho.
+            if (f.IdSolicitante is > 0) yield return $"Solicitante: {NomeOuNumero(nomes.Solicitante, f.IdSolicitante.Value)}";
+            if (f.IdAtribuido is > 0) yield return $"Atribuído a: {NomeOuNumero(nomes.AtribuidoA, f.IdAtribuido.Value)}";
+            if (f.IdDepartamento is > 0) yield return $"Departamento: {NomeOuNumero(nomes.Departamento, f.IdDepartamento.Value)}";
             if (f.StatusGestor is > 0) yield return $"Status gestor: {RotulosExportacao.StatusGestor(f.StatusGestor)}";
             if (f.StatusFinanceiro is > 0) yield return $"Status financeiro: {RotulosExportacao.StatusFinanceiro(f.StatusFinanceiro)}";
             if (f.StatusContabil is > 0) yield return $"Status contábil: {RotulosExportacao.StatusContabil(f.StatusContabil)}";
-            if (!string.IsNullOrWhiteSpace(f.NomeParceiro)) yield return $"Parceiro ou funcionário contém: {TextoEmLinha(f.NomeParceiro)}";
-            if (!string.IsNullOrWhiteSpace(f.DocumentoParceiro)) yield return $"Documento do parceiro ou CPF contém: {TextoEmLinha(f.DocumentoParceiro)}";
-            if (f.TipoSolicitacao is > 0) yield return $"Tipo de solicitação: {RotulosExportacao.TipoSolicitacao(f.TipoSolicitacao.Value)}";
-            if (f.TipoPagamento is > 0) yield return $"Tipo de pagamento: {RotulosExportacao.TipoPagamento(f.TipoPagamento.Value)}";
-            if (f.FormaPagamento is > 0) yield return $"Forma de pagamento: {RotulosExportacao.FormaPagamento(f.FormaPagamento.Value)}";
-            if (f.TipoRelatorio is > 0) yield return $"Tipo de relatório do RDDV: {RotulosExportacao.TipoRelatorio(f.TipoRelatorio.Value)}";
+            var nomeParceiro = TextoLivre(f.NomeParceiro);
+            if (nomeParceiro.Length > 0) yield return $"Nome do parceiro (RDDV: funcionário): {nomeParceiro}";
+            var documentoParceiro = TextoLivre(f.DocumentoParceiro);
+            if (documentoParceiro.Length > 0) yield return $"CPF/CNPJ do parceiro (RDDV: CPF do funcionário): {documentoParceiro}";
+            if (f.TipoSolicitacao is > 0) yield return $"Tipo de solicitação (só Solicitação): {RotulosExportacao.TipoSolicitacao(f.TipoSolicitacao.Value)}";
+            if (f.TipoPagamento is > 0) yield return $"Tipo de pagamento (só Solicitação): {RotulosExportacao.TipoPagamento(f.TipoPagamento.Value)}";
+            if (f.FormaPagamento is > 0) yield return $"Forma de pagamento (só Solicitação): {RotulosExportacao.FormaPagamento(f.FormaPagamento.Value)}";
+            if (f.TipoRelatorio is > 0) yield return $"Tipo de relatório (só RDDV): {RotulosExportacao.TipoRelatorio(f.TipoRelatorio.Value)}";
 
-            yield return "Anexos incluídos: " + (f.IncluirAnexos ? "sim" : "não");
+            // O formulário tem uma caixa de seleção, sem texto de valor: o Sim/Não é do LEIA-ME e repete o da coluna Filtros
+            // da lista de exportações do front-end (exportacoes.component.ts).
+            yield return "Incluir anexos: " + (f.IncluirAnexos ? "Sim" : "Não");
+        }
+
+        private static string TextoLivre(string? texto) =>
+            string.IsNullOrWhiteSpace(texto) ? "" : TextoEmLinha(texto);
+
+        private static string NomeOuNumero(string? nome, int id)
+        {
+            // Um nome só de controle ou de marcas de formato fica vazio em TextoEmLinha (que já apara); sem nome vale o número.
+            var texto = string.IsNullOrWhiteSpace(nome) ? "" : TextoEmLinha(nome);
+            return texto.Length > 0 ? texto : id.ToString(CultureInfo.InvariantCulture);
         }
 
         private static string? Periodo(DateTime? inicio, DateTime? fim)
@@ -348,8 +372,37 @@ namespace Ares.PagueAres.Application.Exportacao
             };
         }
 
-        /// <summary>Texto informado pelo usuário, numa linha só e sem caracteres de controle.</summary>
-        private static string TextoEmLinha(string texto) =>
-            new string(texto.Trim().Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+        /// <summary>
+        /// Texto informado pelo usuário, numa linha só e sem caracteres de controle. Os controles e os separadores de linha e
+        /// de parágrafo do Unicode (U+2028, U+2029) viram espaço. Os caracteres de formato (categoria Format: hífen
+        /// opcional U+00AD, espaço de largura zero e marcas de direção U+200B a U+200F e U+202A a U+202E, U+2060, U+FEFF,
+        /// o ZWJ de emoji composto etc.) são removidos, e não trocados por espaço, porque não têm largura própria: trocá-los
+        /// partiria palavras ("Forne\u00ADcedor") e emojis compostos. As marcas de direção, como U+202E, que inverte o sentido
+        /// da escrita, poderiam embaralhar a linha em quem lê o LEIA-ME. O espaço das pontas é aparado depois da troca e da
+        /// remoção, para que um controle ou uma marca na ponta não deixe espaço sobrando. A checagem é por <see cref="char"/>:
+        /// caracteres de formato do plano suplementar (pares substitutos), como as tags U+E0020 a U+E007F, não são tratados.
+        /// </summary>
+        private static string TextoEmLinha(string texto)
+        {
+            var resultado = new StringBuilder(texto.Length);
+            foreach (var c in texto)
+            {
+                if (EhCaractereDeFormato(c))
+                {
+                    continue;
+                }
+
+                resultado.Append(EhCaractereDeLinhaOuControle(c) ? ' ' : c);
+            }
+
+            return resultado.ToString().Trim();
+        }
+
+        private static bool EhCaractereDeFormato(char c) =>
+            char.GetUnicodeCategory(c) == UnicodeCategory.Format;
+
+        private static bool EhCaractereDeLinhaOuControle(char c) =>
+            char.IsControl(c)
+            || char.GetUnicodeCategory(c) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
     }
 }

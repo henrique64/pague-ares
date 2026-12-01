@@ -349,7 +349,7 @@ namespace Ares.PagueAres.Application.Exportacao
             new("Código", Tipo.Texto), new("Id", Tipo.Inteiro), new("Tipo de solicitação", Tipo.Texto),
             new("Tipo de pagamento", Tipo.Texto), new("Forma de pagamento", Tipo.Texto), new("Departamento", Tipo.Texto),
             new("Solicitante", Tipo.Texto), new("Atribuído a", Tipo.Texto), new("Gestor", Tipo.Texto),
-            new("Data da solicitação", Tipo.Data), new("Data do documento", Tipo.Data), new("Data de vencimento", Tipo.Data),
+            new("Data de inclusão", Tipo.Data), new("Data do documento", Tipo.Data), new("Data de vencimento", Tipo.Data),
             new("Nº do documento", Tipo.Texto), new("Descrição", Tipo.Texto), new("Valor", Tipo.Valor),
             new("Parcelado", Tipo.Texto), new("Parcelas", Tipo.Inteiro), new("Centro de custo", Tipo.Texto),
             new("Projeto", Tipo.Texto), new("PCA", Tipo.Texto), new("Parceiro", Tipo.Texto),

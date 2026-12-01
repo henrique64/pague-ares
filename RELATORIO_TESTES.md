@@ -9,13 +9,13 @@
 
 | Suite | Total | Aprovados | Reprovados | Duração |
 |-------|-------|-----------|------------|---------|
-| Backend — Integração | 425 | **425** | 0 | — |
-| Backend — Unitários | 149 | **149** | 0 | — |
+| Backend — Integração | 430 | **430** | 0 | — |
+| Backend — Unitários | 165 | **165** | 0 | — |
 | Frontend — Unitários (Karma, Edge headless) | 225 | **225** | 0 | — |
 | E2E (Cypress) | — | — | — | *não executado* |
-| **TOTAL** | **799** | **799** | **0** | |
+| **TOTAL** | **820** | **820** | **0** | |
 
-Totais de 26/11/2026: Integração e Unitários conforme `docs/evidencias/dados/tdd/achados-B3-verde.txt` e Karma conforme `docs/evidencias/dados/tdd/achados-F3-verde.txt` (na execução anterior, de 23/11/2026, eram 47, 20 e 73 testes, 140 no total; a entrega da exportação de títulos e as correções dos achados do manual acrescentaram os demais). A coluna de duração não foi remedida nesta execução.
+Totais de 01/12/2026 para o back-end (execução de `dotnet test Ares.PagueAres.sln` depois das correções do cabeçalho da planilha e do LEIA-ME da exportação, e dos ajustes da revisão: nomes só de caractere de controle, separadores de linha e de formato, e rótulos dos filtros iguais aos do formulário; 5 testes de integração e 16 unitários a mais que os 425 e 149 de 26/11/2026; os 3 últimos cobrem o formato removido sem espaço, os filtros de texto livre sem espaço nas pontas e o "Sim"/"Não" do LEIA-ME) e de 26/11/2026 para o Karma. Integração e Unitários de 26/11/2026, conforme `docs/evidencias/dados/tdd/achados-B3-verde.txt` e Karma conforme `docs/evidencias/dados/tdd/achados-F3-verde.txt` (na execução anterior, de 23/11/2026, eram 47, 20 e 73 testes, 140 no total; a entrega da exportação de títulos e as correções dos achados do manual acrescentaram os demais). A coluna de duração não foi remedida nesta execução.
 
 Smoke test em Docker (`docker compose up -d --build`, 23/11/2026): banco saudável com migrations aplicadas (16 tabelas), OpenAPI e Scalar respondendo 200, frontend em Nginx respondendo 200, login `admin@local` via proxy `/api/Auth` devolvendo JWT, endpoints protegidos com 200 com token e 401 sem token.
 

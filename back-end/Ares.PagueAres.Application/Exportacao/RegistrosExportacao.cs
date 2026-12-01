@@ -31,6 +31,9 @@ namespace Ares.PagueAres.Application.Exportacao
         int IdDespesa, int IdRddv, string CodigoRddv, DateTime DataDespesa,
         string TipoDespesa, string? Moeda, decimal? Quantidade, decimal Valor);
 
+    /// <summary>Nomes dos filtros de usuário e departamento para o LEIA-ME; <c>null</c> quando o Id não existe ou o nome está vazio.</summary>
+    public sealed record NomesFiltroExportacao(string? Solicitante, string? AtribuidoA, string? Departamento);
+
     public sealed record AnexoExportacao(
         int IdAnexo, TipoTituloExportacao TipoTitulo, int IdTitulo, string CodigoTitulo,
         int IdTipoDocumento, string TipoDocumento, string NomeOriginal, DateTime DataCriacao);

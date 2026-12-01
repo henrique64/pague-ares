@@ -76,6 +76,8 @@ Avisos (não reprovam): formato numérico ou de data diferente do contrato, cabe
 
 O cabeçalho "Parceiro (nome)" também aceita "Parceiro", porque o contrato não deixa claro se o parêntese faz parte do título.
 
+O cabeçalho "Data de inclusão" (aba Solicitações) também aceita o antigo "Data da solicitação", para pacotes gerados antes da mudança do nome. Nesse caso o resultado continua aprovado, mas o verificador emite um aviso dizendo que o pacote foi gerado por uma versão anterior da API.
+
 Códigos de saída: `0` aprovado; `1` reprovado (inclusive ZIP ilegível); `2` uso incorreto ou arquivo inexistente.
 
 ## 3. Medição: `medir/medir.ts`

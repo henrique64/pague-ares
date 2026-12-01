@@ -208,7 +208,7 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
 
             Cabecalho(planilha.Worksheet("Solicitações")).Should().Equal(
                 "Código", "Id", "Tipo de solicitação", "Tipo de pagamento", "Forma de pagamento", "Departamento", "Solicitante",
-                "Atribuído a", "Gestor", "Data da solicitação", "Data do documento", "Data de vencimento", "Nº do documento",
+                "Atribuído a", "Gestor", "Data de inclusão", "Data do documento", "Data de vencimento", "Nº do documento",
                 "Descrição", "Valor", "Parcelado", "Parcelas", "Centro de custo", "Projeto", "PCA", "Parceiro",
                 "Documento do parceiro", "Código do parceiro", "Banco", "Agência", "Conta", "Observação", "Status gestor",
                 "Data aprovação gestor", "Observação do gestor", "Status financeiro", "Data aprovação financeiro",
@@ -247,9 +247,9 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             var linha123 = LinhaPorValor(sol, "SOL-000123");
             Celula(sol, linha123, "Id").DataType.Should().Be(XLDataType.Number);
             Celula(sol, linha123, "Id").GetValue<int>().Should().Be(123);
-            Celula(sol, linha123, "Data da solicitação").DataType.Should().Be(XLDataType.DateTime);
-            Celula(sol, linha123, "Data da solicitação").GetDateTime().Should().Be(new DateTime(2026, 11, 2));
-            Celula(sol, linha123, "Data da solicitação").Style.NumberFormat.Format.Should().Be("dd/mm/yyyy");
+            Celula(sol, linha123, "Data de inclusão").DataType.Should().Be(XLDataType.DateTime);
+            Celula(sol, linha123, "Data de inclusão").GetDateTime().Should().Be(new DateTime(2026, 11, 2));
+            Celula(sol, linha123, "Data de inclusão").Style.NumberFormat.Format.Should().Be("dd/mm/yyyy");
             Celula(sol, linha123, "Data aprovação gestor").DataType.Should().Be(XLDataType.DateTime);
             Celula(sol, linha123, "Data aprovação gestor").GetDateTime().Should().Be(new DateTime(2026, 11, 2, 14, 5, 0));
             Celula(sol, linha123, "Data aprovação gestor").Style.NumberFormat.Format.Should().Be("dd/mm/yyyy hh:mm");
@@ -471,10 +471,10 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             texto.Should().Contain("Status gestor: Autorizado");
             texto.Should().Contain("Status financeiro: Negado");
             texto.Should().Contain("Status contábil: Lançado");
-            texto.Should().Contain("Tipo de solicitação: Pagamento");
-            texto.Should().Contain("Tipo de pagamento: Nacional");
-            texto.Should().Contain("Forma de pagamento: Transferência Bancária");
-            texto.Should().Contain("Tipo de relatório do RDDV: Reembolso");
+            texto.Should().Contain("Tipo de solicitação (só Solicitação): Pagamento");
+            texto.Should().Contain("Tipo de pagamento (só Solicitação): Nacional");
+            texto.Should().Contain("Forma de pagamento (só Solicitação): Transferência Bancária");
+            texto.Should().Contain("Tipo de relatório (só RDDV): Reembolso");
             texto.Should().NotContain("(código)");
         }
 
@@ -487,7 +487,7 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
 
             var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
             texto.Should().Contain("Status gestor: Código 9");
-            texto.Should().Contain("Tipo de pagamento: Código 7");
+            texto.Should().Contain("Tipo de pagamento (só Solicitação): Código 7");
         }
 
         [Fact]
@@ -683,6 +683,215 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         }
 
         [Fact]
+        public async Task Gerar_LeiaMe_PeriodoDaSolicitacaoUsaORotuloDoFormulario()
+        {
+            var filtro = new FiltroExportacaoDto
+            {
+                DataSolicitacaoInicio = new DateTime(2025, 11, 9),
+                DataSolicitacaoFim = new DateTime(2025, 11, 13)
+            };
+
+            using var pacote = await GerarAsync(FonteCompleta(), filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Período da solicitação (RDDV: cadastro): de 09/11/2025 a 13/11/2025\r\n");
+            texto.Should().NotContain("Data da solicitação");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_PeriodoDaSolicitacaoSoComInicioOuSoComFim()
+        {
+            using var soInicio = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { DataSolicitacaoInicio = new DateTime(2025, 11, 9) });
+            using var soFim = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { DataSolicitacaoFim = new DateTime(2025, 11, 13) });
+
+            Encoding.UTF8.GetString(soInicio.Ler("LEIA-ME.txt")).Should().Contain("Período da solicitação (RDDV: cadastro): a partir de 09/11/2025");
+            Encoding.UTF8.GetString(soFim.Ler("LEIA-ME.txt")).Should().Contain("Período da solicitação (RDDV: cadastro): até 13/11/2025");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_SolicitanteAtribuidoEDepartamentoSaemPeloNome()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "Maria Exemplo";
+            fonte.NomesUsuarios[7] = "Carlos Exemplo";
+            fonte.NomesDepartamentos[3] = "Departamento Exemplo";
+            var filtro = new FiltroExportacaoDto { IdSolicitante = 12, IdAtribuido = 7, IdDepartamento = 3 };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: Maria Exemplo\r\n");
+            texto.Should().Contain("- Atribuído a: Carlos Exemplo\r\n");
+            texto.Should().Contain("- Departamento: Departamento Exemplo\r\n");
+            texto.Should().NotContain("Id do usuário").And.NotContain("(Id)");
+            fonte.ChamadasBuscarNomes.Should().Be(1);
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_IdSemNomeNaFonteSaiComoNumeroSozinho()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[7] = "   ";
+            var filtro = new FiltroExportacaoDto { IdSolicitante = 12, IdAtribuido = 7, IdDepartamento = 3 };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: 12\r\n");
+            texto.Should().Contain("- Atribuído a: 7\r\n");
+            texto.Should().Contain("- Departamento: 3\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_NomeComQuebraDeLinhaSaiNumaLinhaSo()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "Maria\r\nExemplo\tSilva";
+            var filtro = new FiltroExportacaoDto { IdSolicitante = 12 };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: Maria  Exemplo Silva\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_NomeSoDeControleSaiComoNumeroENomeComControleNoInicioSemEspacoSobrando()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "\u0001";
+            fonte.NomesUsuarios[7] = "\u0001Maria";
+            fonte.NomesDepartamentos[3] = "\u0001";
+            fonte.NomesDepartamentos[4] = "\u0001Tecnologia";
+
+            using var pacote = await GerarAsync(fonte, new FiltroExportacaoDto { IdSolicitante = 12, IdAtribuido = 7, IdDepartamento = 3 });
+            using var pacoteComNome = await GerarAsync(fonte, new FiltroExportacaoDto { IdDepartamento = 4 });
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: 12\r\n", "um nome só de caractere de controle não é nome");
+            texto.Should().Contain("- Atribuído a: Maria\r\n", "o controle no início não deixa espaço sobrando");
+            texto.Should().Contain("- Departamento: 3\r\n");
+            Encoding.UTF8.GetString(pacoteComNome.Ler("LEIA-ME.txt")).Should().Contain("- Departamento: Tecnologia\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_SeparadoresDeLinhaEDeParagrafoSaemComoEspacoEFormatoEhRemovido()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "A" + (char)0x2028 + "B" + (char)0x2029 + "C" + (char)0x202E + "D";
+            var filtro = new FiltroExportacaoDto
+            {
+                IdSolicitante = 12,
+                NomeParceiro = "A" + (char)0x2028 + "B",
+                DocumentoParceiro = "1" + (char)0x2029 + "2" + (char)0x202E + "3"
+            };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: A B CD\r\n", "U+2028 e U+2029 viram espaço e U+202E (formato) é removido");
+            texto.Should().Contain(": A B\r\n", "o texto livre do parceiro também sai numa linha só");
+            texto.Should().Contain(": 1 23\r\n", "o documento do parceiro sai sem separador nem caractere de formato");
+            texto.Should().NotContain(((char)0x2028).ToString()).And.NotContain(((char)0x2029).ToString())
+                .And.NotContain(((char)0x202E).ToString());
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_CaracteresDeFormatoSaemSemDeixarEspacoNemPartirOTexto()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "Forne\u00ADcedor";
+            fonte.NomesUsuarios[7] = "Ana 👨\u200D👩\u200D👧";
+            fonte.NomesDepartamentos[3] = "Fi\u200Bnan\u200Cças\u2060\uFEFF";
+            var filtro = new FiltroExportacaoDto { IdSolicitante = 12, IdAtribuido = 7, IdDepartamento = 3 };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: Fornecedor\r\n", "o hífen opcional é removido, não vira espaço");
+            texto.Should().Contain("- Atribuído a: Ana 👨👩👧\r\n", "o ZWJ do emoji composto é removido sem inserir espaço");
+            texto.Should().Contain("- Departamento: Finanças\r\n");
+            texto.Should().NotContain("\u00AD").And.NotContain("\u200D").And.NotContain("\u200B").And.NotContain("\u200C")
+                .And.NotContain("\u2060");
+            texto.TrimStart('\uFEFF').Should().NotContain("\uFEFF", "só o BOM do início do arquivo pode ser U+FEFF");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_FiltrosDeTextoLivreSaemSemEspacoSobrandoNasPontas()
+        {
+            var comMarcas = new FiltroExportacaoDto
+            {
+                NumeroDocumento = "\u202ANF-9\u202C",
+                NomeParceiro = "\u202BMaria Exemplo\u202C",
+                DocumentoParceiro = "\u202A12.345.678/0001-90\u202C"
+            };
+            var comControles = new FiltroExportacaoDto
+            {
+                NumeroDocumento = "\u0001NF-9\t",
+                NomeParceiro = "\r\nMaria Exemplo\u0001",
+                DocumentoParceiro = "\u0001\u202A12.345.678/0001-90\u2028"
+            };
+            var soMarcas = new FiltroExportacaoDto
+            {
+                NumeroDocumento = "\u202A\u202C",
+                NomeParceiro = "\u0001\u0002",
+                DocumentoParceiro = "\u200B\u2028"
+            };
+
+            using var pacoteMarcas = await GerarAsync(FonteCompleta(), comMarcas);
+            using var pacoteControles = await GerarAsync(FonteCompleta(), comControles);
+            using var pacoteVazio = await GerarAsync(FonteCompleta(), soMarcas);
+
+            foreach (var pacote in new[] { pacoteMarcas, pacoteControles })
+            {
+                var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+                texto.Should().Contain("- Nº do documento (só Solicitação): NF-9\r\n");
+                texto.Should().Contain("- Nome do parceiro (RDDV: funcionário): Maria Exemplo\r\n");
+                texto.Should().Contain("- CPF/CNPJ do parceiro (RDDV: CPF do funcionário): 12.345.678/0001-90\r\n");
+            }
+
+            var textoVazio = Encoding.UTF8.GetString(pacoteVazio.Ler("LEIA-ME.txt"));
+            textoVazio.Should().NotContain("Nº do documento").And.NotContain("Nome do parceiro").And.NotContain("CPF/CNPJ do parceiro",
+                "o filtro que fica vazio depois da limpeza some, como o filtro vazio ou só de espaços");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_IncluirAnexosSaiComInicialMaiuscula()
+        {
+            using var comAnexos = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { IncluirAnexos = true });
+            using var semAnexos = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { IncluirAnexos = false });
+
+            Encoding.UTF8.GetString(comAnexos.Ler("LEIA-ME.txt")).Should().Contain("- Incluir anexos: Sim\r\n");
+            Encoding.UTF8.GetString(semAnexos.Ler("LEIA-ME.txt")).Should().Contain("- Incluir anexos: Não\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_SemIdsNoFiltroNaoTrazLinhasDeUsuarioNemDepartamento()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[1] = "Maria Exemplo";
+
+            using var pacote = await GerarAsync(fonte, new FiltroExportacaoDto { IdSolicitante = 0 });
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().NotContain("Solicitante:").And.NotContain("Atribuído a:").And.NotContain("Departamento:");
+        }
+
+        [Fact]
+        public async Task Gerar_ErroNaBuscaDosNomes_PropagaESemEscreverNada()
+        {
+            var fonte = FonteCompleta();
+            fonte.ErroAoBuscarNomes = new InvalidOperationException("falha ao buscar os nomes");
+            using var destino = new MemoryStream();
+
+            var acao = async () => await CriarGerador(fonte).GerarAsync(1, new FiltroExportacaoDto { IdSolicitante = 12 }, destino, null, CancellationToken.None);
+
+            await acao.Should().ThrowAsync<InvalidOperationException>().WithMessage("falha ao buscar os nomes");
+            fonte.LeiturasDeConteudo.Should().Be(0, "a busca dos nomes acontece antes de qualquer anexo ser lido");
+            destino.Length.Should().Be(0);
+        }
+
+        [Fact]
         public async Task Gerar_LeiaMe_ExplicaAExtracaoEListaOsFiltros()
         {
             var filtro = new FiltroExportacaoDto
@@ -702,10 +911,91 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             texto.Should().Contain("antes de abrir o Excel");
             texto.Should().Contain("Exportação nº 7");
             texto.Should().Contain("titulos.xlsx").And.Contain("indice.csv").And.Contain("indice.json");
-            texto.Should().Contain("somente solicitações");
-            texto.Should().Contain("Data de vencimento: de 01/11/2026 a 30/11/2026");
-            texto.Should().Contain("Parceiro ou funcionário contém: Fictício");
+            texto.Should().Contain("- Tipo de título: Solicitação\r\n");
+            texto.Should().Contain("- Período de vencimento: de 01/11/2026 a 30/11/2026\r\n");
+            texto.Should().Contain("- Nome do parceiro (RDDV: funcionário): Fictício\r\n");
             texto.Should().MatchRegex(@"gerada em \d{2}/\d{2}/\d{4} \d{2}:\d{2}");
+        }
+
+        [Theory]
+        [InlineData(TipoTituloExportacao.Ambos, "Ambos (Solicitações e RDDVs)")]
+        [InlineData(TipoTituloExportacao.Solicitacao, "Solicitação")]
+        [InlineData(TipoTituloExportacao.Rddv, "RDDV")]
+        public async Task Gerar_LeiaMe_TipoDeTituloRepeteAsOpcoesDoFormulario(TipoTituloExportacao tipo, string opcao)
+        {
+            using var pacote = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { TipoTitulo = tipo });
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain($"- Tipo de título: {opcao}\r\n");
+            texto.Should().NotContain("somente").And.NotContain("solicitações e RDDVs\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_FiltrosUsadosRepetemLetraPorLetraOsRotulosDoFormulario()
+        {
+            // Rótulos de front-end/src/app/exportacoes/exportacoes.component.html (mat-label de cada campo).
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "Maria Exemplo";
+            fonte.NomesUsuarios[7] = "Carlos Exemplo";
+            fonte.NomesDepartamentos[3] = "Departamento Exemplo";
+            var filtro = new FiltroExportacaoDto
+            {
+                Codigo = 123,
+                NumeroDocumento = "NF-9",
+                DataSolicitacaoInicio = new DateTime(2026, 11, 1),
+                DataSolicitacaoFim = new DateTime(2026, 11, 2),
+                DataVencimentoInicio = new DateTime(2026, 11, 3),
+                DataVencimentoFim = new DateTime(2026, 11, 4),
+                DataAprovacaoFinanceiroInicio = new DateTime(2026, 11, 5),
+                DataAprovacaoFinanceiroFim = new DateTime(2026, 11, 6),
+                IdSolicitante = 12,
+                IdAtribuido = 7,
+                IdDepartamento = 3,
+                StatusGestor = 1,
+                StatusFinanceiro = 2,
+                StatusContabil = 3,
+                NomeParceiro = "Fictício",
+                DocumentoParceiro = "123",
+                TipoSolicitacao = 3,
+                TipoPagamento = 2,
+                FormaPagamento = 1,
+                TipoRelatorio = 2,
+                IncluirAnexos = false
+            };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            var linhas = texto[(texto.IndexOf("Filtros usados:\r\n", StringComparison.Ordinal) + "Filtros usados:\r\n".Length)..]
+                .Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            linhas.Should().Equal(
+                "- Tipo de título: Ambos (Solicitações e RDDVs)",
+                "- Código: 123",
+                "- Nº do documento (só Solicitação): NF-9",
+                "- Período da solicitação (RDDV: cadastro): de 01/11/2026 a 02/11/2026",
+                "- Período de vencimento: de 03/11/2026 a 04/11/2026",
+                "- Período de aprovação do financeiro: de 05/11/2026 a 06/11/2026",
+                "- Solicitante: Maria Exemplo",
+                "- Atribuído a: Carlos Exemplo",
+                "- Departamento: Departamento Exemplo",
+                "- Status gestor: Aguardando Autorização",
+                "- Status financeiro: Autorizado",
+                "- Status contábil: Negado",
+                "- Nome do parceiro (RDDV: funcionário): Fictício",
+                "- CPF/CNPJ do parceiro (RDDV: CPF do funcionário): 123",
+                "- Tipo de solicitação (só Solicitação): Movimento Almoxarifado",
+                "- Tipo de pagamento (só Solicitação): Internacional",
+                "- Forma de pagamento (só Solicitação): Boleto",
+                "- Tipo de relatório (só RDDV): Prestação de Contas",
+                "- Incluir anexos: Não");
+            foreach (var antigo in new[]
+            {
+                "Código (Id do título)", "Data de vencimento", "Data de aprovação do financeiro", "Parceiro ou funcionário contém",
+                "Documento do parceiro ou CPF contém", "Tipo de relatório do RDDV", "Anexos incluídos", "contém"
+            })
+            {
+                texto.Should().NotContain(antigo);
+            }
         }
 
         private static List<string> Cabecalho(IXLWorksheet aba) =>

@@ -272,6 +272,45 @@ namespace Ares.PagueAres.Application.Exportacao
                 .FirstOrDefaultAsync(ct);
         }
 
+        public async Task<NomesFiltroExportacao> BuscarNomesDoFiltroAsync(FiltroExportacaoDto filtro, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(filtro);
+
+            var idsUsuario = new[] { filtro.IdSolicitante, filtro.IdAtribuido }
+                .Where(id => id is > 0)
+                .Select(id => id!.Value)
+                .Distinct()
+                .ToList();
+            var idDepartamento = filtro.IdDepartamento is > 0 ? filtro.IdDepartamento : null;
+
+            if (idsUsuario.Count == 0 && idDepartamento is null)
+                return new NomesFiltroExportacao(null, null, null);
+
+            var usuarios = idsUsuario.Count == 0
+                ? []
+                : await db.Usuarios.AsNoTracking()
+                    .Where(u => idsUsuario.Contains(u.IdUsuario))
+                    .Select(u => new { u.IdUsuario, u.Nome })
+                    .ToDictionaryAsync(u => u.IdUsuario, u => u.Nome, ct);
+
+            string? departamento = null;
+            if (idDepartamento is { } idDep)
+            {
+                departamento = await db.Departamentos.AsNoTracking()
+                    .Where(d => d.IdDepartamento == idDep)
+                    .Select(d => d.Nome)
+                    .FirstOrDefaultAsync(ct);
+            }
+
+            return new NomesFiltroExportacao(
+                NomeOuNulo(filtro.IdSolicitante, usuarios),
+                NomeOuNulo(filtro.IdAtribuido, usuarios),
+                string.IsNullOrWhiteSpace(departamento) ? null : departamento);
+        }
+
+        private static string? NomeOuNulo(int? id, IReadOnlyDictionary<int, string> nomes) =>
+            id is > 0 && nomes.TryGetValue(id.Value, out var nome) && !string.IsNullOrWhiteSpace(nome) ? nome : null;
+
         // ---------------------------------------------------------------------------------------------------------
         // Escopo e filtros
         // ---------------------------------------------------------------------------------------------------------
