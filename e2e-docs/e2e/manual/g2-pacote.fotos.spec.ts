@@ -87,7 +87,7 @@ test("LEIA-ME.txt", async ({ page }) => {
   await expect(page.getByText("Filtros usados:")).toBeVisible();
   await expect(page.getByText("- Tipo de título: Ambos (Solicitações e RDDVs)")).toBeVisible();
   await expect(page.getByText(/^- Período da solicitação \(RDDV: cadastro\): de \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
-  await expect(page.getByText("- Incluir anexos: sim")).toBeVisible();
+  await expect(page.getByText("- Incluir anexos: Sim")).toBeVisible();
   await semTermoProibido(page);
   await fotoDoElemento(janela(page), "pacote-leia-me", { fixosParaEstaticos: [] });
 });
