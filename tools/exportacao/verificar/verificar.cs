@@ -834,6 +834,8 @@ sealed class Verificador(Resultado res, string caminhoZip)
             var esperada = colunas[c - 1];
             if (obtido != esperada.Cabecalho && !(esperada.Alternativas?.Contains(obtido) ?? false))
                 res.Falhar("planilha-cabecalhos", $"Aba '{ws.Name}', coluna {c}: cabeçalho '{Exibir(obtido)}'; esperado '{esperada.Cabecalho}'.");
+            else if (esperada.Cabecalho == "Data de inclusão" && obtido == "Data da solicitação")
+                res.Avisar($"Aba '{ws.Name}', coluna {c}: cabeçalho antigo 'Data da solicitação' (o atual é 'Data de inclusão'); o pacote foi gerado por uma versão anterior da API.");
         }
 
         // Formatação do cabeçalho (C3): só aviso.
