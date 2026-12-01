@@ -471,10 +471,10 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             texto.Should().Contain("Status gestor: Autorizado");
             texto.Should().Contain("Status financeiro: Negado");
             texto.Should().Contain("Status contábil: Lançado");
-            texto.Should().Contain("Tipo de solicitação: Pagamento");
-            texto.Should().Contain("Tipo de pagamento: Nacional");
-            texto.Should().Contain("Forma de pagamento: Transferência Bancária");
-            texto.Should().Contain("Tipo de relatório do RDDV: Reembolso");
+            texto.Should().Contain("Tipo de solicitação (só Solicitação): Pagamento");
+            texto.Should().Contain("Tipo de pagamento (só Solicitação): Nacional");
+            texto.Should().Contain("Forma de pagamento (só Solicitação): Transferência Bancária");
+            texto.Should().Contain("Tipo de relatório (só RDDV): Reembolso");
             texto.Should().NotContain("(código)");
         }
 
@@ -487,7 +487,7 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
 
             var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
             texto.Should().Contain("Status gestor: Código 9");
-            texto.Should().Contain("Tipo de pagamento: Código 7");
+            texto.Should().Contain("Tipo de pagamento (só Solicitação): Código 7");
         }
 
         [Fact]
@@ -842,10 +842,91 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             texto.Should().Contain("antes de abrir o Excel");
             texto.Should().Contain("Exportação nº 7");
             texto.Should().Contain("titulos.xlsx").And.Contain("indice.csv").And.Contain("indice.json");
-            texto.Should().Contain("somente solicitações");
-            texto.Should().Contain("Data de vencimento: de 01/11/2026 a 30/11/2026");
-            texto.Should().Contain("Parceiro ou funcionário contém: Fictício");
+            texto.Should().Contain("- Tipo de título: Solicitação\r\n");
+            texto.Should().Contain("- Período de vencimento: de 01/11/2026 a 30/11/2026\r\n");
+            texto.Should().Contain("- Nome do parceiro (RDDV: funcionário): Fictício\r\n");
             texto.Should().MatchRegex(@"gerada em \d{2}/\d{2}/\d{4} \d{2}:\d{2}");
+        }
+
+        [Theory]
+        [InlineData(TipoTituloExportacao.Ambos, "Ambos (Solicitações e RDDVs)")]
+        [InlineData(TipoTituloExportacao.Solicitacao, "Solicitação")]
+        [InlineData(TipoTituloExportacao.Rddv, "RDDV")]
+        public async Task Gerar_LeiaMe_TipoDeTituloRepeteAsOpcoesDoFormulario(TipoTituloExportacao tipo, string opcao)
+        {
+            using var pacote = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { TipoTitulo = tipo });
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain($"- Tipo de título: {opcao}\r\n");
+            texto.Should().NotContain("somente").And.NotContain("solicitações e RDDVs\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_FiltrosUsadosRepetemLetraPorLetraOsRotulosDoFormulario()
+        {
+            // Rótulos de front-end/src/app/exportacoes/exportacoes.component.html (mat-label de cada campo).
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "Maria Exemplo";
+            fonte.NomesUsuarios[7] = "Carlos Exemplo";
+            fonte.NomesDepartamentos[3] = "Departamento Exemplo";
+            var filtro = new FiltroExportacaoDto
+            {
+                Codigo = 123,
+                NumeroDocumento = "NF-9",
+                DataSolicitacaoInicio = new DateTime(2026, 11, 1),
+                DataSolicitacaoFim = new DateTime(2026, 11, 2),
+                DataVencimentoInicio = new DateTime(2026, 11, 3),
+                DataVencimentoFim = new DateTime(2026, 11, 4),
+                DataAprovacaoFinanceiroInicio = new DateTime(2026, 11, 5),
+                DataAprovacaoFinanceiroFim = new DateTime(2026, 11, 6),
+                IdSolicitante = 12,
+                IdAtribuido = 7,
+                IdDepartamento = 3,
+                StatusGestor = 1,
+                StatusFinanceiro = 2,
+                StatusContabil = 3,
+                NomeParceiro = "Fictício",
+                DocumentoParceiro = "123",
+                TipoSolicitacao = 3,
+                TipoPagamento = 2,
+                FormaPagamento = 1,
+                TipoRelatorio = 2,
+                IncluirAnexos = false
+            };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            var linhas = texto[(texto.IndexOf("Filtros usados:\r\n", StringComparison.Ordinal) + "Filtros usados:\r\n".Length)..]
+                .Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            linhas.Should().Equal(
+                "- Tipo de título: Ambos (Solicitações e RDDVs)",
+                "- Código: 123",
+                "- Nº do documento (só Solicitação): NF-9",
+                "- Período da solicitação (RDDV: cadastro): de 01/11/2026 a 02/11/2026",
+                "- Período de vencimento: de 03/11/2026 a 04/11/2026",
+                "- Período de aprovação do financeiro: de 05/11/2026 a 06/11/2026",
+                "- Solicitante: Maria Exemplo",
+                "- Atribuído a: Carlos Exemplo",
+                "- Departamento: Departamento Exemplo",
+                "- Status gestor: Aguardando Autorização",
+                "- Status financeiro: Autorizado",
+                "- Status contábil: Negado",
+                "- Nome do parceiro (RDDV: funcionário): Fictício",
+                "- CPF/CNPJ do parceiro (RDDV: CPF do funcionário): 123",
+                "- Tipo de solicitação (só Solicitação): Movimento Almoxarifado",
+                "- Tipo de pagamento (só Solicitação): Internacional",
+                "- Forma de pagamento (só Solicitação): Boleto",
+                "- Tipo de relatório (só RDDV): Prestação de Contas",
+                "- Incluir anexos: não");
+            foreach (var antigo in new[]
+            {
+                "Código (Id do título)", "Data de vencimento", "Data de aprovação do financeiro", "Parceiro ou funcionário contém",
+                "Documento do parceiro ou CPF contém", "Tipo de relatório do RDDV", "Anexos incluídos", "contém"
+            })
+            {
+                texto.Should().NotContain(antigo);
+            }
         }
 
         private static List<string> Cabecalho(IXLWorksheet aba) =>

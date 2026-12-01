@@ -306,22 +306,24 @@ namespace Ares.PagueAres.Application.Exportacao
 
         private static IEnumerable<string> DescreverFiltros(FiltroExportacaoDto f, NomesFiltroExportacao nomes)
         {
+            // Rótulos e opções repetem, letra por letra, os do formulário de exportação do front-end
+            // (front-end/src/app/exportacoes/exportacoes.component.html: mat-label e mat-option; .ts: listas de opções).
             yield return "Tipo de título: " + f.TipoTitulo switch
             {
-                TipoTituloExportacao.Solicitacao => "somente solicitações",
-                TipoTituloExportacao.Rddv => "somente RDDVs",
-                _ => "solicitações e RDDVs"
+                TipoTituloExportacao.Solicitacao => "Solicitação",
+                TipoTituloExportacao.Rddv => "RDDV",
+                _ => "Ambos (Solicitações e RDDVs)"
             };
 
-            if (f.Codigo is > 0) yield return $"Código (Id do título): {f.Codigo}";
-            if (!string.IsNullOrWhiteSpace(f.NumeroDocumento)) yield return $"Nº do documento: {TextoEmLinha(f.NumeroDocumento)}";
+            if (f.Codigo is > 0) yield return $"Código: {f.Codigo}";
+            if (!string.IsNullOrWhiteSpace(f.NumeroDocumento)) yield return $"Nº do documento (só Solicitação): {TextoEmLinha(f.NumeroDocumento)}";
 
             var periodo = Periodo(f.DataSolicitacaoInicio, f.DataSolicitacaoFim);
             if (periodo is not null) yield return "Período da solicitação (RDDV: cadastro): " + periodo;
             periodo = Periodo(f.DataVencimentoInicio, f.DataVencimentoFim);
-            if (periodo is not null) yield return "Data de vencimento: " + periodo;
+            if (periodo is not null) yield return "Período de vencimento: " + periodo;
             periodo = Periodo(f.DataAprovacaoFinanceiroInicio, f.DataAprovacaoFinanceiroFim);
-            if (periodo is not null) yield return "Data de aprovação do financeiro: " + periodo;
+            if (periodo is not null) yield return "Período de aprovação do financeiro: " + periodo;
 
             // O nome vem da fonte; sem nome (Id inexistente ou nome vazio), o número sozinho.
             if (f.IdSolicitante is > 0) yield return $"Solicitante: {NomeOuNumero(nomes.Solicitante, f.IdSolicitante.Value)}";
@@ -330,14 +332,15 @@ namespace Ares.PagueAres.Application.Exportacao
             if (f.StatusGestor is > 0) yield return $"Status gestor: {RotulosExportacao.StatusGestor(f.StatusGestor)}";
             if (f.StatusFinanceiro is > 0) yield return $"Status financeiro: {RotulosExportacao.StatusFinanceiro(f.StatusFinanceiro)}";
             if (f.StatusContabil is > 0) yield return $"Status contábil: {RotulosExportacao.StatusContabil(f.StatusContabil)}";
-            if (!string.IsNullOrWhiteSpace(f.NomeParceiro)) yield return $"Parceiro ou funcionário contém: {TextoEmLinha(f.NomeParceiro)}";
-            if (!string.IsNullOrWhiteSpace(f.DocumentoParceiro)) yield return $"Documento do parceiro ou CPF contém: {TextoEmLinha(f.DocumentoParceiro)}";
-            if (f.TipoSolicitacao is > 0) yield return $"Tipo de solicitação: {RotulosExportacao.TipoSolicitacao(f.TipoSolicitacao.Value)}";
-            if (f.TipoPagamento is > 0) yield return $"Tipo de pagamento: {RotulosExportacao.TipoPagamento(f.TipoPagamento.Value)}";
-            if (f.FormaPagamento is > 0) yield return $"Forma de pagamento: {RotulosExportacao.FormaPagamento(f.FormaPagamento.Value)}";
-            if (f.TipoRelatorio is > 0) yield return $"Tipo de relatório do RDDV: {RotulosExportacao.TipoRelatorio(f.TipoRelatorio.Value)}";
+            if (!string.IsNullOrWhiteSpace(f.NomeParceiro)) yield return $"Nome do parceiro (RDDV: funcionário): {TextoEmLinha(f.NomeParceiro)}";
+            if (!string.IsNullOrWhiteSpace(f.DocumentoParceiro)) yield return $"CPF/CNPJ do parceiro (RDDV: CPF do funcionário): {TextoEmLinha(f.DocumentoParceiro)}";
+            if (f.TipoSolicitacao is > 0) yield return $"Tipo de solicitação (só Solicitação): {RotulosExportacao.TipoSolicitacao(f.TipoSolicitacao.Value)}";
+            if (f.TipoPagamento is > 0) yield return $"Tipo de pagamento (só Solicitação): {RotulosExportacao.TipoPagamento(f.TipoPagamento.Value)}";
+            if (f.FormaPagamento is > 0) yield return $"Forma de pagamento (só Solicitação): {RotulosExportacao.FormaPagamento(f.FormaPagamento.Value)}";
+            if (f.TipoRelatorio is > 0) yield return $"Tipo de relatório (só RDDV): {RotulosExportacao.TipoRelatorio(f.TipoRelatorio.Value)}";
 
-            yield return "Anexos incluídos: " + (f.IncluirAnexos ? "sim" : "não");
+            // O formulário tem uma caixa de seleção, sem texto de valor: o sim/não é do LEIA-ME.
+            yield return "Incluir anexos: " + (f.IncluirAnexos ? "sim" : "não");
         }
 
         private static string NomeOuNumero(string? nome, int id)
