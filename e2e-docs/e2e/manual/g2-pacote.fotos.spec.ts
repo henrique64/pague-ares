@@ -85,7 +85,9 @@ test("LEIA-ME.txt", async ({ page }) => {
   await expect(page.getByText("IMPORTANTE: extraia o arquivo ZIP inteiro para uma pasta antes de abrir o Excel.")).toBeVisible();
   await expect(page.locator(".linha").nth(1)).toHaveText(/^Exportação nº \d+, gerada em \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} \(horário de Brasília, UTC-03:00\)\.$/);
   await expect(page.getByText("Filtros usados:")).toBeVisible();
-  await expect(page.getByText("- Anexos incluídos: sim")).toBeVisible();
+  await expect(page.getByText("- Tipo de título: Ambos (Solicitações e RDDVs)")).toBeVisible();
+  await expect(page.getByText(/^- Período da solicitação \(RDDV: cadastro\): de \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+  await expect(page.getByText("- Incluir anexos: sim")).toBeVisible();
   await semTermoProibido(page);
   await fotoDoElemento(janela(page), "pacote-leia-me", { fixosParaEstaticos: [] });
 });
