@@ -342,7 +342,8 @@ namespace Ares.PagueAres.Application.Exportacao
 
         private static string NomeOuNumero(string? nome, int id)
         {
-            var texto = string.IsNullOrWhiteSpace(nome) ? "" : TextoEmLinha(nome);
+            // Um nome só de caractere de controle vira espaços em TextoEmLinha; depois do Trim não sobra nome e vale o número.
+            var texto = string.IsNullOrWhiteSpace(nome) ? "" : TextoEmLinha(nome).Trim();
             return texto.Length > 0 ? texto : id.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -359,8 +360,16 @@ namespace Ares.PagueAres.Application.Exportacao
             };
         }
 
-        /// <summary>Texto informado pelo usuário, numa linha só e sem caracteres de controle.</summary>
+        /// <summary>
+        /// Texto informado pelo usuário, numa linha só e sem caracteres de controle. Além dos controles, trocam-se por espaço
+        /// os separadores de linha e de parágrafo do Unicode (U+2028, U+2029) e os caracteres de formato (como U+202E, que
+        /// inverte o sentido da escrita), que também podem quebrar ou embaralhar a linha em quem lê o LEIA-ME.
+        /// </summary>
         private static string TextoEmLinha(string texto) =>
-            new string(texto.Trim().Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+            new string(texto.Trim().Select(c => EhCaractereDeLinhaOuControle(c) ? ' ' : c).ToArray());
+
+        private static bool EhCaractereDeLinhaOuControle(char c) =>
+            char.IsControl(c)
+            || char.GetUnicodeCategory(c) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Format;
     }
 }

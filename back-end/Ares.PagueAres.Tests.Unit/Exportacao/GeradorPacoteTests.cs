@@ -756,6 +756,47 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         }
 
         [Fact]
+        public async Task Gerar_LeiaMe_NomeSoDeControleSaiComoNumeroENomeComControleNoInicioSemEspacoSobrando()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "\u0001";
+            fonte.NomesUsuarios[7] = "\u0001Maria";
+            fonte.NomesDepartamentos[3] = "\u0001";
+            fonte.NomesDepartamentos[4] = "\u0001Tecnologia";
+
+            using var pacote = await GerarAsync(fonte, new FiltroExportacaoDto { IdSolicitante = 12, IdAtribuido = 7, IdDepartamento = 3 });
+            using var pacoteComNome = await GerarAsync(fonte, new FiltroExportacaoDto { IdDepartamento = 4 });
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: 12\r\n", "um nome só de caractere de controle não é nome");
+            texto.Should().Contain("- Atribuído a: Maria\r\n", "o controle no início não deixa espaço sobrando");
+            texto.Should().Contain("- Departamento: 3\r\n");
+            Encoding.UTF8.GetString(pacoteComNome.Ler("LEIA-ME.txt")).Should().Contain("- Departamento: Tecnologia\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_SeparadoresDeLinhaEDeParagrafoEFormatoSaemComoEspaco()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "A" + (char)0x2028 + "B" + (char)0x2029 + "C" + (char)0x202E + "D";
+            var filtro = new FiltroExportacaoDto
+            {
+                IdSolicitante = 12,
+                NomeParceiro = "A" + (char)0x2028 + "B",
+                DocumentoParceiro = "1" + (char)0x2029 + "2" + (char)0x202E + "3"
+            };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: A B C D\r\n");
+            texto.Should().Contain(": A B\r\n", "o texto livre do parceiro também sai numa linha só");
+            texto.Should().Contain(": 1 2 3\r\n", "o documento do parceiro também sai sem separador nem caractere de formato");
+            texto.Should().NotContain(((char)0x2028).ToString()).And.NotContain(((char)0x2029).ToString())
+                .And.NotContain(((char)0x202E).ToString());
+        }
+
+        [Fact]
         public async Task Gerar_LeiaMe_SemIdsNoFiltroNaoTrazLinhasDeUsuarioNemDepartamento()
         {
             var fonte = FonteCompleta();
