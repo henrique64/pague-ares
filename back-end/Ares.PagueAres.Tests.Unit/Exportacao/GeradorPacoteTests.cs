@@ -683,6 +683,105 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         }
 
         [Fact]
+        public async Task Gerar_LeiaMe_PeriodoDaSolicitacaoUsaORotuloDoFormulario()
+        {
+            var filtro = new FiltroExportacaoDto
+            {
+                DataSolicitacaoInicio = new DateTime(2025, 11, 9),
+                DataSolicitacaoFim = new DateTime(2025, 11, 13)
+            };
+
+            using var pacote = await GerarAsync(FonteCompleta(), filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Período da solicitação (RDDV: cadastro): de 09/11/2025 a 13/11/2025\r\n");
+            texto.Should().NotContain("Data da solicitação");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_PeriodoDaSolicitacaoSoComInicioOuSoComFim()
+        {
+            using var soInicio = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { DataSolicitacaoInicio = new DateTime(2025, 11, 9) });
+            using var soFim = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { DataSolicitacaoFim = new DateTime(2025, 11, 13) });
+
+            Encoding.UTF8.GetString(soInicio.Ler("LEIA-ME.txt")).Should().Contain("Período da solicitação (RDDV: cadastro): a partir de 09/11/2025");
+            Encoding.UTF8.GetString(soFim.Ler("LEIA-ME.txt")).Should().Contain("Período da solicitação (RDDV: cadastro): até 13/11/2025");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_SolicitanteAtribuidoEDepartamentoSaemPeloNome()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "Maria Exemplo";
+            fonte.NomesUsuarios[7] = "Carlos Exemplo";
+            fonte.NomesDepartamentos[3] = "Departamento Exemplo";
+            var filtro = new FiltroExportacaoDto { IdSolicitante = 12, IdAtribuido = 7, IdDepartamento = 3 };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: Maria Exemplo\r\n");
+            texto.Should().Contain("- Atribuído a: Carlos Exemplo\r\n");
+            texto.Should().Contain("- Departamento: Departamento Exemplo\r\n");
+            texto.Should().NotContain("Id do usuário").And.NotContain("(Id)");
+            fonte.ChamadasBuscarNomes.Should().Be(1);
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_IdSemNomeNaFonteSaiComoNumeroSozinho()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[7] = "   ";
+            var filtro = new FiltroExportacaoDto { IdSolicitante = 12, IdAtribuido = 7, IdDepartamento = 3 };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: 12\r\n");
+            texto.Should().Contain("- Atribuído a: 7\r\n");
+            texto.Should().Contain("- Departamento: 3\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_NomeComQuebraDeLinhaSaiNumaLinhaSo()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "Maria\r\nExemplo\tSilva";
+            var filtro = new FiltroExportacaoDto { IdSolicitante = 12 };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: Maria  Exemplo Silva\r\n");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_SemIdsNoFiltroNaoTrazLinhasDeUsuarioNemDepartamento()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[1] = "Maria Exemplo";
+
+            using var pacote = await GerarAsync(fonte, new FiltroExportacaoDto { IdSolicitante = 0 });
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().NotContain("Solicitante:").And.NotContain("Atribuído a:").And.NotContain("Departamento:");
+        }
+
+        [Fact]
+        public async Task Gerar_ErroNaBuscaDosNomes_PropagaESemEscreverNada()
+        {
+            var fonte = FonteCompleta();
+            fonte.ErroAoBuscarNomes = new InvalidOperationException("falha ao buscar os nomes");
+            using var destino = new MemoryStream();
+
+            var acao = async () => await CriarGerador(fonte).GerarAsync(1, new FiltroExportacaoDto { IdSolicitante = 12 }, destino, null, CancellationToken.None);
+
+            await acao.Should().ThrowAsync<InvalidOperationException>().WithMessage("falha ao buscar os nomes");
+            fonte.LeiturasDeConteudo.Should().Be(0, "a busca dos nomes acontece antes de qualquer anexo ser lido");
+            destino.Length.Should().Be(0);
+        }
+
+        [Fact]
         public async Task Gerar_LeiaMe_ExplicaAExtracaoEListaOsFiltros()
         {
             var filtro = new FiltroExportacaoDto

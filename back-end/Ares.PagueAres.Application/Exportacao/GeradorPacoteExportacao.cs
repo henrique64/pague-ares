@@ -57,6 +57,9 @@ namespace Ares.PagueAres.Application.Exportacao
                 ? []
                 : await _fonte.ListarRddvsAsync(filtro, ct);
 
+            // Os nomes do LEIA-ME são lidos junto das demais leituras, antes de qualquer entrada do ZIP; um erro aqui falha o job.
+            var nomesFiltro = await _fonte.BuscarNomesDoFiltroAsync(filtro, ct);
+
             var idsRddv = rddvs.Select(r => r.Id).Distinct().ToList();
             IReadOnlyList<DespesaRddvExportacao> despesas = idsRddv.Count == 0
                 ? []
@@ -151,7 +154,7 @@ namespace Ares.PagueAres.Application.Exportacao
                 await using (var entrada = zip.CreateEntry(ArquivoLeiaMe, CompressionLevel.Fastest).Open())
                 {
                     await entrada.WriteAsync(BomUtf8, ct);
-                    await entrada.WriteAsync(new UTF8Encoding(false).GetBytes(MontarLeiaMe(idExportacao, geradoEm, _fuso.Rotulo(geradoEm), filtro, totais)), ct);
+                    await entrada.WriteAsync(new UTF8Encoding(false).GetBytes(MontarLeiaMe(idExportacao, geradoEm, _fuso.Rotulo(geradoEm), filtro, nomesFiltro, totais)), ct);
                 }
             }
 
@@ -267,7 +270,8 @@ namespace Ares.PagueAres.Application.Exportacao
             return bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
         }
 
-        private static string MontarLeiaMe(int idExportacao, DateTimeOffset geradoEm, string rotuloFuso, FiltroExportacaoDto filtro, TotaisPacoteExportacao totais)
+        private static string MontarLeiaMe(int idExportacao, DateTimeOffset geradoEm, string rotuloFuso, FiltroExportacaoDto filtro,
+            NomesFiltroExportacao nomesFiltro, TotaisPacoteExportacao totais)
         {
             var texto = new StringBuilder();
             texto.Append("PagueAres - Exportação de títulos com anexos\r\n");
@@ -292,7 +296,7 @@ namespace Ares.PagueAres.Application.Exportacao
                 $"{totais.Anexos} anexo(s) ({FormatarTamanho(totais.BytesAnexos)}).\r\n");
             texto.Append("\r\n");
             texto.Append("Filtros usados:\r\n");
-            foreach (var linha in DescreverFiltros(filtro))
+            foreach (var linha in DescreverFiltros(filtro, nomesFiltro))
             {
                 texto.Append("- ").Append(linha).Append("\r\n");
             }
@@ -300,7 +304,7 @@ namespace Ares.PagueAres.Application.Exportacao
             return texto.ToString();
         }
 
-        private static IEnumerable<string> DescreverFiltros(FiltroExportacaoDto f)
+        private static IEnumerable<string> DescreverFiltros(FiltroExportacaoDto f, NomesFiltroExportacao nomes)
         {
             yield return "Tipo de título: " + f.TipoTitulo switch
             {
@@ -313,15 +317,16 @@ namespace Ares.PagueAres.Application.Exportacao
             if (!string.IsNullOrWhiteSpace(f.NumeroDocumento)) yield return $"Nº do documento: {TextoEmLinha(f.NumeroDocumento)}";
 
             var periodo = Periodo(f.DataSolicitacaoInicio, f.DataSolicitacaoFim);
-            if (periodo is not null) yield return "Data da solicitação (no RDDV, data de cadastro): " + periodo;
+            if (periodo is not null) yield return "Período da solicitação (RDDV: cadastro): " + periodo;
             periodo = Periodo(f.DataVencimentoInicio, f.DataVencimentoFim);
             if (periodo is not null) yield return "Data de vencimento: " + periodo;
             periodo = Periodo(f.DataAprovacaoFinanceiroInicio, f.DataAprovacaoFinanceiroFim);
             if (periodo is not null) yield return "Data de aprovação do financeiro: " + periodo;
 
-            if (f.IdSolicitante is > 0) yield return $"Solicitante (Id do usuário): {f.IdSolicitante}";
-            if (f.IdAtribuido is > 0) yield return $"Atribuído a (Id do usuário): {f.IdAtribuido}";
-            if (f.IdDepartamento is > 0) yield return $"Departamento (Id): {f.IdDepartamento}";
+            // O nome vem da fonte; sem nome (Id inexistente ou nome vazio), o número sozinho.
+            if (f.IdSolicitante is > 0) yield return $"Solicitante: {NomeOuNumero(nomes.Solicitante, f.IdSolicitante.Value)}";
+            if (f.IdAtribuido is > 0) yield return $"Atribuído a: {NomeOuNumero(nomes.AtribuidoA, f.IdAtribuido.Value)}";
+            if (f.IdDepartamento is > 0) yield return $"Departamento: {NomeOuNumero(nomes.Departamento, f.IdDepartamento.Value)}";
             if (f.StatusGestor is > 0) yield return $"Status gestor: {RotulosExportacao.StatusGestor(f.StatusGestor)}";
             if (f.StatusFinanceiro is > 0) yield return $"Status financeiro: {RotulosExportacao.StatusFinanceiro(f.StatusFinanceiro)}";
             if (f.StatusContabil is > 0) yield return $"Status contábil: {RotulosExportacao.StatusContabil(f.StatusContabil)}";
@@ -333,6 +338,12 @@ namespace Ares.PagueAres.Application.Exportacao
             if (f.TipoRelatorio is > 0) yield return $"Tipo de relatório do RDDV: {RotulosExportacao.TipoRelatorio(f.TipoRelatorio.Value)}";
 
             yield return "Anexos incluídos: " + (f.IncluirAnexos ? "sim" : "não");
+        }
+
+        private static string NomeOuNumero(string? nome, int id)
+        {
+            var texto = string.IsNullOrWhiteSpace(nome) ? "" : TextoEmLinha(nome);
+            return texto.Length > 0 ? texto : id.ToString(CultureInfo.InvariantCulture);
         }
 
         private static string? Periodo(DateTime? inicio, DateTime? fim)

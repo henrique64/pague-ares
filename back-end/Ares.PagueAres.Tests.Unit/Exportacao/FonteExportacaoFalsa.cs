@@ -18,12 +18,22 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         public List<DespesaRddvExportacao> Despesas { get; } = [];
         public List<AnexoExportacao> Anexos { get; } = [];
         public Dictionary<int, string?> Conteudos { get; } = [];
+
+        /// <summary>Nomes de usuário por Id (solicitante e atribuído do filtro); Id ausente ou nome vazio não tem nome.</summary>
+        public Dictionary<int, string?> NomesUsuarios { get; } = [];
+
+        /// <summary>Nomes de departamento por Id; Id ausente ou nome vazio não tem nome.</summary>
+        public Dictionary<int, string?> NomesDepartamentos { get; } = [];
+
+        /// <summary>Quando definido, a busca dos nomes do filtro lança esta exceção.</summary>
+        public Exception? ErroAoBuscarNomes { get; set; }
         public Func<TipoTituloExportacao, int, string?>? GerarConteudo { get; set; }
 
         /// <summary>Executado depois de cada leitura de conteúdo (para cancelar no meio, por exemplo).</summary>
         public Action<int>? AposLeitura { get; set; }
 
         public int ChamadasListarAnexos { get; private set; }
+        public int ChamadasBuscarNomes { get; private set; }
         public int LeiturasDeConteudo { get; private set; }
         public int MaximoLeiturasSimultaneas { get; private set; }
 
@@ -44,6 +54,23 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             ChamadasListarAnexos++;
             return Task.FromResult<IReadOnlyList<AnexoExportacao>>(
                 Anexos.Where(a => a.TipoTitulo == tipo && idsTitulo.Contains(a.IdTitulo)).ToList());
+        }
+
+        public Task<NomesFiltroExportacao> BuscarNomesDoFiltroAsync(FiltroExportacaoDto filtro, CancellationToken ct)
+        {
+            ChamadasBuscarNomes++;
+            if (ErroAoBuscarNomes is not null)
+            {
+                return Task.FromException<NomesFiltroExportacao>(ErroAoBuscarNomes);
+            }
+
+            static string? Nome(int? id, Dictionary<int, string?> nomes) =>
+                id is > 0 && nomes.TryGetValue(id.Value, out var nome) && !string.IsNullOrWhiteSpace(nome) ? nome : null;
+
+            return Task.FromResult(new NomesFiltroExportacao(
+                Nome(filtro.IdSolicitante, NomesUsuarios),
+                Nome(filtro.IdAtribuido, NomesUsuarios),
+                Nome(filtro.IdDepartamento, NomesDepartamentos)));
         }
 
         public async Task<string?> LerConteudoBase64Async(TipoTituloExportacao tipo, int idAnexo, CancellationToken ct)

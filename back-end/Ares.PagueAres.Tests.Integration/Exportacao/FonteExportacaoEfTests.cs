@@ -1218,6 +1218,80 @@ namespace Ares.PagueAres.Tests.Integration.Exportacao
         }
 
         [Fact]
+        public async Task Nomes_do_filtro_trazem_solicitante_atribuido_e_departamento()
+        {
+            var (ctx, fonte) = Novo();
+            using var _ = ctx;
+
+            var nomes = await fonte.BuscarNomesDoFiltroAsync(
+                new FiltroExportacaoDto { IdSolicitante = 1, IdAtribuido = 2, IdDepartamento = 2 }, Ct);
+
+            nomes.Should().Be(new NomesFiltroExportacao("Ana Solicitante", "Bruno Atribuido", "Operações"));
+        }
+
+        [Fact]
+        public async Task Nomes_do_filtro_com_o_mesmo_usuario_nos_dois_campos_devolvem_o_nome_nos_dois()
+        {
+            var (ctx, fonte) = Novo();
+            using var _ = ctx;
+
+            var nomes = await fonte.BuscarNomesDoFiltroAsync(new FiltroExportacaoDto { IdSolicitante = 3, IdAtribuido = 3 }, Ct);
+
+            nomes.Should().Be(new NomesFiltroExportacao("Carla Gestora", "Carla Gestora", null));
+        }
+
+        [Fact]
+        public async Task Nomes_do_filtro_de_id_inexistente_ou_nome_vazio_saem_nulos()
+        {
+            var (ctx, fonte) = Novo(c =>
+            {
+                c.Usuarios.Add(NovoUsuario(10, "   "));
+                c.Departamentos.Add(new Departamento { IdDepartamento = 10, Nome = "" });
+            });
+            using var _ = ctx;
+
+            var inexistentes = await fonte.BuscarNomesDoFiltroAsync(
+                new FiltroExportacaoDto { IdSolicitante = 999, IdAtribuido = 2, IdDepartamento = 999 }, Ct);
+            inexistentes.Should().Be(new NomesFiltroExportacao(null, "Bruno Atribuido", null));
+
+            var vazios = await fonte.BuscarNomesDoFiltroAsync(
+                new FiltroExportacaoDto { IdSolicitante = 10, IdDepartamento = 10 }, Ct);
+            vazios.Should().Be(new NomesFiltroExportacao(null, null, null));
+        }
+
+        [Fact]
+        public async Task Nomes_do_filtro_sem_ids_maiores_que_zero_saem_nulos_sem_consultar_o_banco()
+        {
+            var (ctx, fonte) = Novo();
+            using var _ = ctx;
+
+            (await fonte.BuscarNomesDoFiltroAsync(new FiltroExportacaoDto(), Ct)).Should().Be(new NomesFiltroExportacao(null, null, null));
+            (await fonte.BuscarNomesDoFiltroAsync(
+                new FiltroExportacaoDto { IdSolicitante = 0, IdAtribuido = -1, IdDepartamento = 0 }, Ct))
+                .Should().Be(new NomesFiltroExportacao(null, null, null));
+
+            var (sqlCtx, captura, _) = NovoContextoSqlServer();
+            using var __ = sqlCtx;
+            await new FonteExportacaoEf(sqlCtx).BuscarNomesDoFiltroAsync(new FiltroExportacaoDto { IdSolicitante = 0 }, Ct);
+            captura.Comandos.Should().BeEmpty("sem nenhum id maior que zero a fonte não consulta o banco");
+        }
+
+        [Fact]
+        public async Task Nomes_do_filtro_traduzem_para_sql_server_em_uma_consulta_de_usuarios_e_uma_de_departamento()
+        {
+            var (ctx, captura, avisos) = NovoContextoSqlServer();
+            using var _ = ctx;
+
+            await new FonteExportacaoEf(ctx).BuscarNomesDoFiltroAsync(
+                new FiltroExportacaoDto { IdSolicitante = 1, IdAtribuido = 2, IdDepartamento = 3 }, Ct);
+
+            avisos.Should().BeEmpty();
+            captura.Comandos.Should().HaveCount(2);
+            captura.Comandos[0].Should().Contain("[Usuario]").And.Contain("IN (");
+            captura.Comandos[1].Should().Contain("[Departamento]");
+        }
+
+        [Fact]
         public async Task Lotes_de_ids_nao_passam_de_mil_por_consulta()
         {
             var (ctx, captura, _) = NovoContextoSqlServer();
