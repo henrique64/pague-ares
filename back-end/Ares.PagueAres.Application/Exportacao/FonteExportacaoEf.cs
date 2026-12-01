@@ -308,7 +308,7 @@ namespace Ares.PagueAres.Application.Exportacao
                 string.IsNullOrWhiteSpace(departamento) ? null : departamento);
         }
 
-        private static string? NomeOuNulo(int? id, IReadOnlyDictionary<int, string?> nomes) =>
+        private static string? NomeOuNulo(int? id, IReadOnlyDictionary<int, string> nomes) =>
             id is > 0 && nomes.TryGetValue(id.Value, out var nome) && !string.IsNullOrWhiteSpace(nome) ? nome : null;
 
         // ---------------------------------------------------------------------------------------------------------
