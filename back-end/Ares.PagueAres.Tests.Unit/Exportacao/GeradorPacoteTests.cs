@@ -775,7 +775,7 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         }
 
         [Fact]
-        public async Task Gerar_LeiaMe_SeparadoresDeLinhaEDeParagrafoEFormatoSaemComoEspaco()
+        public async Task Gerar_LeiaMe_SeparadoresDeLinhaEDeParagrafoSaemComoEspacoEFormatoEhRemovido()
         {
             var fonte = FonteCompleta();
             fonte.NomesUsuarios[12] = "A" + (char)0x2028 + "B" + (char)0x2029 + "C" + (char)0x202E + "D";
@@ -789,11 +789,80 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             using var pacote = await GerarAsync(fonte, filtro);
 
             var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
-            texto.Should().Contain("- Solicitante: A B C D\r\n");
+            texto.Should().Contain("- Solicitante: A B CD\r\n", "U+2028 e U+2029 viram espaço e U+202E (formato) é removido");
             texto.Should().Contain(": A B\r\n", "o texto livre do parceiro também sai numa linha só");
-            texto.Should().Contain(": 1 2 3\r\n", "o documento do parceiro também sai sem separador nem caractere de formato");
+            texto.Should().Contain(": 1 23\r\n", "o documento do parceiro sai sem separador nem caractere de formato");
             texto.Should().NotContain(((char)0x2028).ToString()).And.NotContain(((char)0x2029).ToString())
                 .And.NotContain(((char)0x202E).ToString());
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_CaracteresDeFormatoSaemSemDeixarEspacoNemPartirOTexto()
+        {
+            var fonte = FonteCompleta();
+            fonte.NomesUsuarios[12] = "Forne\u00ADcedor";
+            fonte.NomesUsuarios[7] = "Ana 👨\u200D👩\u200D👧";
+            fonte.NomesDepartamentos[3] = "Fi\u200Bnan\u200Cças\u2060\uFEFF";
+            var filtro = new FiltroExportacaoDto { IdSolicitante = 12, IdAtribuido = 7, IdDepartamento = 3 };
+
+            using var pacote = await GerarAsync(fonte, filtro);
+
+            var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+            texto.Should().Contain("- Solicitante: Fornecedor\r\n", "o hífen opcional é removido, não vira espaço");
+            texto.Should().Contain("- Atribuído a: Ana 👨👩👧\r\n", "o ZWJ do emoji composto é removido sem inserir espaço");
+            texto.Should().Contain("- Departamento: Finanças\r\n");
+            texto.Should().NotContain("\u00AD").And.NotContain("\u200D").And.NotContain("\u200B").And.NotContain("\u200C")
+                .And.NotContain("\u2060");
+            texto.TrimStart('\uFEFF').Should().NotContain("\uFEFF", "só o BOM do início do arquivo pode ser U+FEFF");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_FiltrosDeTextoLivreSaemSemEspacoSobrandoNasPontas()
+        {
+            var comMarcas = new FiltroExportacaoDto
+            {
+                NumeroDocumento = "\u202ANF-9\u202C",
+                NomeParceiro = "\u202BMaria Exemplo\u202C",
+                DocumentoParceiro = "\u202A12.345.678/0001-90\u202C"
+            };
+            var comControles = new FiltroExportacaoDto
+            {
+                NumeroDocumento = "\u0001NF-9\t",
+                NomeParceiro = "\r\nMaria Exemplo\u0001",
+                DocumentoParceiro = "\u0001\u202A12.345.678/0001-90\u2028"
+            };
+            var soMarcas = new FiltroExportacaoDto
+            {
+                NumeroDocumento = "\u202A\u202C",
+                NomeParceiro = "\u0001\u0002",
+                DocumentoParceiro = "\u200B\u2028"
+            };
+
+            using var pacoteMarcas = await GerarAsync(FonteCompleta(), comMarcas);
+            using var pacoteControles = await GerarAsync(FonteCompleta(), comControles);
+            using var pacoteVazio = await GerarAsync(FonteCompleta(), soMarcas);
+
+            foreach (var pacote in new[] { pacoteMarcas, pacoteControles })
+            {
+                var texto = Encoding.UTF8.GetString(pacote.Ler("LEIA-ME.txt"));
+                texto.Should().Contain("- Nº do documento (só Solicitação): NF-9\r\n");
+                texto.Should().Contain("- Nome do parceiro (RDDV: funcionário): Maria Exemplo\r\n");
+                texto.Should().Contain("- CPF/CNPJ do parceiro (RDDV: CPF do funcionário): 12.345.678/0001-90\r\n");
+            }
+
+            var textoVazio = Encoding.UTF8.GetString(pacoteVazio.Ler("LEIA-ME.txt"));
+            textoVazio.Should().NotContain("Nº do documento").And.NotContain("Nome do parceiro").And.NotContain("CPF/CNPJ do parceiro",
+                "o filtro que fica vazio depois da limpeza some, como o filtro vazio ou só de espaços");
+        }
+
+        [Fact]
+        public async Task Gerar_LeiaMe_IncluirAnexosSaiComInicialMaiuscula()
+        {
+            using var comAnexos = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { IncluirAnexos = true });
+            using var semAnexos = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { IncluirAnexos = false });
+
+            Encoding.UTF8.GetString(comAnexos.Ler("LEIA-ME.txt")).Should().Contain("- Incluir anexos: Sim\r\n");
+            Encoding.UTF8.GetString(semAnexos.Ler("LEIA-ME.txt")).Should().Contain("- Incluir anexos: Não\r\n");
         }
 
         [Fact]
@@ -918,7 +987,7 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
                 "- Tipo de pagamento (só Solicitação): Internacional",
                 "- Forma de pagamento (só Solicitação): Boleto",
                 "- Tipo de relatório (só RDDV): Prestação de Contas",
-                "- Incluir anexos: não");
+                "- Incluir anexos: Não");
             foreach (var antigo in new[]
             {
                 "Código (Id do título)", "Data de vencimento", "Data de aprovação do financeiro", "Parceiro ou funcionário contém",
