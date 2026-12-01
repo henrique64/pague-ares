@@ -208,7 +208,7 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
 
             Cabecalho(planilha.Worksheet("Solicitações")).Should().Equal(
                 "Código", "Id", "Tipo de solicitação", "Tipo de pagamento", "Forma de pagamento", "Departamento", "Solicitante",
-                "Atribuído a", "Gestor", "Data da solicitação", "Data do documento", "Data de vencimento", "Nº do documento",
+                "Atribuído a", "Gestor", "Data de inclusão", "Data do documento", "Data de vencimento", "Nº do documento",
                 "Descrição", "Valor", "Parcelado", "Parcelas", "Centro de custo", "Projeto", "PCA", "Parceiro",
                 "Documento do parceiro", "Código do parceiro", "Banco", "Agência", "Conta", "Observação", "Status gestor",
                 "Data aprovação gestor", "Observação do gestor", "Status financeiro", "Data aprovação financeiro",
@@ -247,9 +247,9 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             var linha123 = LinhaPorValor(sol, "SOL-000123");
             Celula(sol, linha123, "Id").DataType.Should().Be(XLDataType.Number);
             Celula(sol, linha123, "Id").GetValue<int>().Should().Be(123);
-            Celula(sol, linha123, "Data da solicitação").DataType.Should().Be(XLDataType.DateTime);
-            Celula(sol, linha123, "Data da solicitação").GetDateTime().Should().Be(new DateTime(2026, 11, 2));
-            Celula(sol, linha123, "Data da solicitação").Style.NumberFormat.Format.Should().Be("dd/mm/yyyy");
+            Celula(sol, linha123, "Data de inclusão").DataType.Should().Be(XLDataType.DateTime);
+            Celula(sol, linha123, "Data de inclusão").GetDateTime().Should().Be(new DateTime(2026, 11, 2));
+            Celula(sol, linha123, "Data de inclusão").Style.NumberFormat.Format.Should().Be("dd/mm/yyyy");
             Celula(sol, linha123, "Data aprovação gestor").DataType.Should().Be(XLDataType.DateTime);
             Celula(sol, linha123, "Data aprovação gestor").GetDateTime().Should().Be(new DateTime(2026, 11, 2, 14, 5, 0));
             Celula(sol, linha123, "Data aprovação gestor").Style.NumberFormat.Format.Should().Be("dd/mm/yyyy hh:mm");
