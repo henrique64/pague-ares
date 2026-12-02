@@ -5,7 +5,9 @@ declare namespace Cypress {
 }
 
 Cypress.Commands.add('login', (username: string, password: string) => {
-  cy.request('POST', 'http://localhost:7219/api/auth', { username, password }).then((response) => {
+  // URL da API dos testes: padrão em cypress.config.ts (env.apiUrl); sobrescreva com --env apiUrl=<url>.
+  const apiUrl = Cypress.env('apiUrl');
+  cy.request('POST', `${apiUrl}/api/auth`, { username, password }).then((response) => {
     if (response.body.success && response.body.data?.token) {
       window.localStorage.setItem('Token', JSON.stringify(response.body.data));
     }
