@@ -16,7 +16,7 @@ describe('Segregação de Dados', () => {
   it('acesso direto a solicitação de terceiro exibe mensagem de restrição', () => {
     cy.login('outro@test.com', 'senha');
     cy.request({
-      url: 'http://localhost:7219/api/request/11',
+      url: `${Cypress.env('apiUrl') ?? 'http://localhost:7219'}/api/request/11`,
       headers: { Authorization: `Bearer ${getTokenFromStorage()}` },
       failOnStatusCode: false
     }).then((resp) => {
