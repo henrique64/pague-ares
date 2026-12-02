@@ -8,5 +8,7 @@ export default defineConfig({
     defaultCommandTimeout: 8000,
     viewportWidth: 1280,
     viewportHeight: 720,
+    // URL da API usada por cy.login e pelas chamadas diretas dos specs; sobrescreva com --env apiUrl=<url>.
+    env: { apiUrl: 'http://localhost:7219' },
   }
 });

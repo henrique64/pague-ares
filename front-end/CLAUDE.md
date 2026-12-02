@@ -46,6 +46,7 @@ npx ng build --configuration production
 # E2E (Cypress)
 npm run e2e             # cypress run
 npm run e2e:open        # modo interativo
+npx cypress run --config baseUrl=https://localhost:9443 --env apiUrl=https://localhost:9444   # contra um ambiente implantado
 ```
 
 > **Use `npx ng ...` (ou `npm start` / `npm test`), nunca o `ng` global.** O projeto depende do Angular CLI local (v20); um `ng` global de outra versão falha ou se comporta de forma diferente.
@@ -238,7 +239,7 @@ interface GenericResponse<T> {
 ## Testes
 
 - **Unitários (Karma + Jasmine):** specs `*.spec.ts` ao lado dos componentes/serviços (`app`, `footer`, `icons`, `home`, `login`, `payments`, `rddv`, `refunds`, `create-request`, `create-rddv`, `create-user`, `AuthService`, `LocalStorageService`, `UtilsService`). Config em `karma.conf.js` e `src/test.ts`. Comando: `npx ng test --watch=false --browsers=ChromeHeadless`.
-- **E2E (Cypress):** specs em `cypress/e2e/{auth,payments,rddv,security,workflow}/*.cy.ts`; `cypress.config.ts` usa `baseUrl: http://localhost:4200`. Exigem frontend e API rodando e usuários de teste existentes no banco (os specs usam credenciais fixas como `adm@test.com`); o comando `cy.login` (`cypress/support/commands.ts`) autentica direto na API.
+- **E2E (Cypress):** specs em `cypress/e2e/{auth,payments,rddv,security,workflow}/*.cy.ts`; `cypress.config.ts` usa `baseUrl: http://localhost:4200`. Exigem frontend e API rodando e usuários de teste existentes no banco (os specs usam credenciais fixas como `adm@test.com`); o comando `cy.login` (`cypress/support/commands.ts`) autentica direto na API, no endereço `env.apiUrl` de `cypress.config.ts` (padrão `http://localhost:7219`; sobrescreva com `--env apiUrl=<url>`).
 - Resultados e contagens atuais: ver `../RELATORIO_TESTES.md`.
 
 ---

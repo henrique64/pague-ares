@@ -17,7 +17,7 @@ describe('Segregação de Dados', () => {
     cy.login('outro@test.com', 'senha');
     // O token só existe depois que cy.login (enfileirado acima) termina; por isso a leitura fica dentro de um then.
     cy.then(() => cy.request({
-      url: `${Cypress.env('apiUrl') ?? 'http://localhost:7219'}/api/request/11`,
+      url: `${Cypress.env('apiUrl')}/api/request/11`,
       headers: { Authorization: `Bearer ${getTokenFromStorage()}` },
       failOnStatusCode: false
     })).then((resp) => {
