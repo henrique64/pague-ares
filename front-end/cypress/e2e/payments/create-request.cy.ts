@@ -1,7 +1,7 @@
 describe('Create Request', () => {
   beforeEach(() => {
     cy.login('adm@test.com', 'senhaAdm');
-    cy.visit('/create-request');
+    cy.visit('/#/create-request');
   });
 
   it('submit com formulário vazio exibe erros de validação', () => {

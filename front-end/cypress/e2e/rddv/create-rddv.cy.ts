@@ -1,7 +1,7 @@
 describe('Create RDDV', () => {
   beforeEach(() => {
     cy.login('adm@test.com', 'senhaAdm');
-    cy.visit('/create-rddv');
+    cy.visit('/#/create-rddv');
   });
 
   it('CPF inválido exibe erro de validação', () => {
