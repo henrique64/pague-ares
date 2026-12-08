@@ -112,11 +112,11 @@ sealed class Resultado
         ("estrutura", "Toda entrada fora da raiz casa ^(SOL|RDDV)-\\d{6,}/[^/]+$ (anexo ou capa em PDF do título)"),
         ("nomes-seguros", "Nenhum nome tem .., \\, : ou caractere inválido no Windows, nem nome reservado ou fim com espaço/ponto"),
         ("nomes-unicos", "Sem entradas repetidas nem nomes repetidos (sem diferenciar caixa) na mesma pasta"),
-        ("indice-json", "indice.json tem o formato de C4 (versão 2 ou 3; UTF-8 sem BOM, camelCase, indentado; na versão 3, o campo capa em cada título)"),
+        ("indice-json", "indice.json tem o formato de C4 (versão 2 ou 3; UTF-8 sem BOM, camelCase, indentado; na versão 3, o campo capa em cada título e filtros.incluirAnexos booleano)"),
         ("indice-arquivos", "Cada item do índice tem entrada no ZIP com o mesmo tamanho e o mesmo SHA-256"),
         ("indice-completo", "Cada entrada de pasta é um anexo indexado ou a capa declarada do título"),
         ("indice-totais", "Totais e títulos do índice batem com os arquivos (a capa não conta como anexo; pasta existe sse há capa ou anexos)"),
-        ("capa", "Capa de cada título: nome 00-CAPA-<código>.pdf, entrada no ZIP com o tamanho e o SHA-256 do índice, começa com %PDF-, presente em todo título com incluirAnexos e fora de arquivos e do indice.csv"),
+        ("capa", "Capa de cada título: nome 00-CAPA-<código>.pdf, entrada no ZIP com o tamanho e o SHA-256 do índice, começa com %PDF-, presente em todo título com incluirAnexos ou com anexos, e fora de arquivos e do indice.csv"),
         ("csv-json", "indice.csv (UTF-8 com BOM, separador ;) e indice.json têm o mesmo conteúdo na mesma ordem"),
         ("planilha-abas", "titulos.xlsx tem as quatro abas, nesta ordem e com estes nomes"),
         ("planilha-cabecalhos", "Os cabeçalhos de cada aba são os de C3"),
@@ -448,6 +448,9 @@ sealed class Verificador(Resultado res, string caminhoZip)
                 res.Falhar("indice-json", "'filtros' ausente ou não é objeto.");
             else if (filtros.TryGetProperty("incluirAnexos", out var incluir) && incluir.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 _incluirAnexos = incluir.GetBoolean();
+            else if (_versao == 3)
+                // Na versão 3 o filtro decide se todo título tem capa; ilegível, a regra da capa ficaria sem base.
+                res.Falhar("indice-json", "'filtros.incluirAnexos' ausente ou não booleano (na versão 3 ele decide se todo título tem capa).");
 
             if (raiz.TryGetProperty("totais", out var totais) && totais.ValueKind == JsonValueKind.Object)
             {
@@ -628,8 +631,12 @@ sealed class Verificador(Resultado res, string caminhoZip)
 
             if (t.Capa == null)
             {
+                // Título com anexos só existe com anexos incluídos, e aí a capa é obrigatória: vale mesmo quando
+                // filtros.incluirAnexos está ilegível ou diz o contrário.
                 if (_incluirAnexos == true)
                     res.Falhar("capa", $"{t.Codigo}: sem capa em titulos[].capa, mas filtros.incluirAnexos é true (todo título deve ter capa).");
+                else if (t.QuantidadeAnexos > 0)
+                    res.Falhar("capa", $"{t.Codigo}: sem capa em titulos[].capa, mas o título tem {t.QuantidadeAnexos} anexo(s) (título com anexos sempre tem capa).");
                 continue;
             }
 
