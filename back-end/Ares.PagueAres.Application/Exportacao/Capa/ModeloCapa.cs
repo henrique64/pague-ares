@@ -40,6 +40,18 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
         /// Pesos relativos da largura de cada coluna, na ordem de <see cref="Cabecalhos"/>. Nulo: colunas de mesma largura.
         /// </summary>
         public IReadOnlyList<double>? Larguras { get; init; }
+
+        /// <summary>
+        /// Posições (a partir de 0) das colunas alinhadas à direita, cabeçalho incluído; usado nas colunas de valores
+        /// monetários. Nulo: todas à esquerda.
+        /// </summary>
+        public IReadOnlyList<int>? ColunasADireita { get; init; }
+
+        /// <summary>
+        /// Posições (a partir de 0, sem contar o cabeçalho) das linhas de dados em negrito, como o Subtotal e o Total do
+        /// resumo do RDDV. Nulo: nenhuma.
+        /// </summary>
+        public IReadOnlyList<int>? LinhasEmNegrito { get; init; }
     }
 
     /// <summary>Parágrafo de texto corrido (por exemplo, as notas fixas do rodapé do relatório do RDDV).</summary>

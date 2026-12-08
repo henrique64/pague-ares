@@ -240,7 +240,9 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             cabecalho.Format.Font.Bold = true;
             for (var i = 0; i < modelo.Cabecalhos.Count; i++)
             {
-                AdicionarTexto(cabecalho.Cells[i].AddParagraph(), modelo.Cabecalhos[i]);
+                var titulo = cabecalho.Cells[i].AddParagraph();
+                AlinharSeNecessario(titulo, modelo, i);
+                AdicionarTexto(titulo, modelo.Cabecalhos[i]);
             }
 
             if (modelo.Linhas.Count == 0)
@@ -257,14 +259,24 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                 return;
             }
 
-            foreach (var valores in modelo.Linhas)
+            for (var numero = 0; numero < modelo.Linhas.Count; numero++)
             {
+                var valores = modelo.Linhas[numero];
                 var linha = tabela.AddRow();
+                if (modelo.LinhasEmNegrito?.Contains(numero) == true) linha.Format.Font.Bold = true;
+
                 for (var i = 0; i < quantidade && i < valores.Count; i++)
                 {
-                    AdicionarTexto(linha.Cells[i].AddParagraph(), valores[i]);
+                    var celula = linha.Cells[i].AddParagraph();
+                    AlinharSeNecessario(celula, modelo, i);
+                    AdicionarTexto(celula, valores[i]);
                 }
             }
+        }
+
+        private static void AlinharSeNecessario(Paragraph paragrafo, TabelaCapa modelo, int coluna)
+        {
+            if (modelo.ColunasADireita?.Contains(coluna) == true) paragrafo.Format.Alignment = ParagraphAlignment.Right;
         }
 
         private static Table NovaTabela(Section secao, IReadOnlyList<double> pesos)
