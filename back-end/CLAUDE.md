@@ -27,6 +27,7 @@ Ambos seguem um **fluxo de aprovação em três estágios**: Gestor → Financei
 | Senhas locais | BCrypt (`BCrypt.Net-Next` 4.0.3); hashes SHA256 legados são migrados no login |
 | E-mail | SMTP (`System.Net.Mail`) |
 | Excel | ClosedXML 0.105.1 |
+| PDF | PDFsharp/MigraDoc 6.2.4 (MIT, versão fixa: a 6.5.0 é AGPL-3.0), fonte Roboto (Apache 2.0) embutida |
 | ZIP | SharpZipLib 1.4.2 |
 | JSON | Newtonsoft.Json 13.0.4 (usado em `ExportController`) |
 | Docs da API | `Microsoft.AspNetCore.OpenApi` 10.0.8 + Scalar UI (`Scalar.AspNetCore` 2.14.14) — **não há Swagger** |
@@ -226,7 +227,7 @@ Todos os controllers usam `[Route("api/[controller]")]` e `[Authorize]` (JWT Bea
 
 O processamento é em segundo plano, em `Application/Exportacao/`:
 - `ExportacaoFila`: fila em memória que recebe os ids dos jobs criados e registra o job em execução, para que o cancelamento interrompa a geração na hora.
-- `ExportacaoWorker`: `BackgroundService` que gera o ZIP (planilha Excel com ClosedXML e anexos) job a job, com progresso gravado em `ExportacaoJob`.
+- `ExportacaoWorker`: `BackgroundService` que gera o ZIP (planilha Excel com ClosedXML e anexos) job a job, com progresso gravado em `ExportacaoJob`. Quando o filtro inclui anexos, cada título ganha uma pasta com a capa em PDF (`<CODIGO>/00-CAPA-<CODIGO>.pdf`, gerada em `Application/Exportacao/Capa/` com PDFsharp/MigraDoc, fonte Roboto e logo embutidos, sem ler conteúdo de anexo); a capa não é anexo, fica fora de `indice.csv`, dos totais e de `MaxBytesPorExportacao`, e só o `indice.json` (versão 3, `titulos[].capa`) a registra.
 - `ExportacaoLimpeza`: `BackgroundService` que, ao subir e a cada `IntervaloLimpezaMinutos`, expira os pacotes vencidos e apaga arquivos órfãos mais velhos que `RetencaoHoras`.
 
 Os jobs ficam na tabela `ExportacaoJob` (mapeada com `ToTable("ExportacaoJob")` em `PagueAresContext`), com o token de concorrência `Versao`. A seção `Exportacao` do `appsettings.json` traz as chaves `Pasta` (vazia = pasta temporária do sistema, `PagueAres/Exportacao`), `RetencaoHoras`, `IntervaloLimpezaMinutos`, `MaxTitulosPorExportacao`, `MaxJobsAtivosPorUsuario`, `MaxBytesPorExportacao`, `EspacoLivreMinimoMb`, `ValidadeLinkDownloadSegundos`, `WorkerHabilitado` e `FusoHorario` (fuso do nome do ZIP e da hora do LEIA-ME; padrão `America/Sao_Paulo`, aceita também o id do Windows `E. South America Standard Time`; resolvido por `FusoExportacao`, que cai em Brasília e depois em UTC, com aviso no log, se o id não existir), todas ligadas à classe `ExportacaoSettings` (`Application/Configuration`).
