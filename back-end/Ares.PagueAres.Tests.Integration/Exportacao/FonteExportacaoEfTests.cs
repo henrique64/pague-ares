@@ -1040,6 +1040,76 @@ namespace Ares.PagueAres.Tests.Integration.Exportacao
         }
 
         // -----------------------------------------------------------------------------------------------------
+        // Dados da capa em PDF: valores crus que os rótulos escondem
+        // -----------------------------------------------------------------------------------------------------
+
+        [Fact]
+        public async Task Solicitacao_leva_o_tipo_de_autorizacao_gravado()
+        {
+            var (ctx, fonte) = Novo(c => c.Solicitacaos.AddRange(
+                Sol(1, s => s.TipoAutorizacao = 1),
+                Sol(2, s => s.TipoAutorizacao = 0)), padrao: false);
+            using var _ = ctx;
+
+            var solicitacoes = await fonte.ListarSolicitacoesAsync(new FiltroExportacaoDto(), Ct);
+
+            solicitacoes.Select(s => (s.Id, s.TipoAutorizacao)).Should().Equal((1, 1), (2, 0));
+        }
+
+        [Fact]
+        public async Task Rddv_leva_o_tipo_de_autorizacao_e_o_id_do_tipo_de_viagem_gravados()
+        {
+            var (ctx, fonte) = Novo(c => c.Rddv.AddRange(
+                Rd(1, r => { r.TipoAutorizacao = 1; r.TipoViagem = 2; }),
+                Rd(2, r => { r.TipoAutorizacao = 0; r.TipoViagem = 1; }),
+                Rd(3, r => { r.TipoAutorizacao = 0; r.TipoViagem = 77; })), padrao: false);
+            using var _ = ctx;
+
+            var rddvs = await fonte.ListarRddvsAsync(new FiltroExportacaoDto(), Ct);
+
+            rddvs.Select(r => (r.Id, r.TipoAutorizacao, r.IdTipoViagem)).Should().Equal((1, 1, 2), (2, 0, 1), (3, 0, 77));
+            rddvs[0].TipoViagem.Should().Be("Internacional", "o nome continua saindo ao lado do id numérico");
+            rddvs[2].TipoViagem.Should().Be("Código 77");
+        }
+
+        [Fact]
+        public async Task Despesas_levam_o_codigo_numerico_do_tipo_ao_lado_do_rotulo()
+        {
+            var (ctx, fonte) = Novo(c => c.DespesaRddv.AddRange(
+                new DespesaRddv { IdDespesaRddv = 10, IdRelatorio = 201, DataDespesa = new DateTime(2026, 3, 1), TipoDespesa = 3, Valor = 5m },
+                new DespesaRddv { IdDespesaRddv = 11, IdRelatorio = 201, DataDespesa = new DateTime(2026, 3, 2), TipoDespesa = 12, Valor = 6m },
+                new DespesaRddv { IdDespesaRddv = 12, IdRelatorio = 201, DataDespesa = new DateTime(2026, 3, 3), TipoDespesa = 99, Valor = 7m }));
+            using var _ = ctx;
+
+            var despesas = await fonte.ListarDespesasAsync([201], Ct);
+
+            despesas.Where(d => d.IdDespesa >= 10).Select(d => (d.CodigoTipoDespesa, d.TipoDespesa)).Should().Equal(
+                (3, "Passagens"), (12, "Outros"), (99, "Código 99"));
+            despesas.Where(d => d.IdDespesa < 10).Select(d => d.CodigoTipoDespesa).Should().Equal(4, 1);
+        }
+
+        [Fact]
+        public async Task Anexos_levam_o_indice_gravado_na_ordem_do_indice_nas_duas_tabelas()
+        {
+            var (ctx, fonte) = Novo(c =>
+            {
+                c.DocumentoSolicitacaos.AddRange(
+                    DocSol(41, 101, 1, "segundo.pdf", 2, "QUJD"),
+                    DocSol(42, 101, 1, "primeiro.pdf", 1, "QUJD"));
+                c.DocumentoRddv.AddRange(
+                    DocRd(51, 201, 1, "terceiro.pdf", 3, "QUJD"),
+                    DocRd(52, 201, 1, "primeiro.pdf", 1, "QUJD"));
+            });
+            using var _ = ctx;
+
+            var deSolicitacao = await fonte.ListarAnexosAsync(TipoTituloExportacao.Solicitacao, [101], Ct);
+            var deRddv = await fonte.ListarAnexosAsync(TipoTituloExportacao.Rddv, [201], Ct);
+
+            deSolicitacao.Select(a => (a.IdAnexo, a.Indice)).Should().Equal((42, 1), (41, 2));
+            deRddv.Select(a => (a.IdAnexo, a.Indice)).Should().Equal((52, 1), (51, 3));
+        }
+
+        // -----------------------------------------------------------------------------------------------------
         // Tradução para SQL Server (sem banco): SQL capturado e nenhum aviso do EF
         // -----------------------------------------------------------------------------------------------------
 

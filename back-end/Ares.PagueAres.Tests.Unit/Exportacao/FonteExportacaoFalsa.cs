@@ -100,7 +100,8 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         public void AdicionarAnexoBase64(TipoTituloExportacao tipo, int idTitulo, int idAnexo, string tipoDocumento, string nomeOriginal, string? base64)
         {
             Anexos.Add(new AnexoExportacao(idAnexo, tipo, idTitulo, CodigoTitulo.Formatar(tipo, idTitulo), tipoDocumento.Length, tipoDocumento,
-                nomeOriginal, new DateTime(2026, 11, 3, 10, 15, 0)));
+                nomeOriginal, new DateTime(2026, 11, 3, 10, 15, 0),
+                Anexos.Count(a => a.TipoTitulo == tipo && a.IdTitulo == idTitulo) + 1));
             Conteudos[idAnexo] = base64;
         }
 
@@ -139,7 +140,8 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             DataAprovacaoFinanceiro: null,
             ObservacaoSetor: "",
             StatusContabil: "Aguardando Lançamento",
-            DataAprovacaoContabil: null);
+            DataAprovacaoContabil: null,
+            TipoAutorizacao: 0);
 
         public static RddvExportacao Rddv(int id) => new(
             Id: id,
@@ -181,7 +183,9 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             DataAprovacaoFinanceiro: new DateTime(2026, 10, 25, 16, 45, 0),
             ObservacaoSetor: "",
             StatusContabil: "Lançado",
-            DataAprovacaoContabil: new DateTime(2026, 10, 26, 9, 10, 0));
+            DataAprovacaoContabil: new DateTime(2026, 10, 26, 9, 10, 0),
+            TipoAutorizacao: 0,
+            IdTipoViagem: 1);
 
         public static DespesaRddvExportacao Despesa(int idDespesa, int idRddv) => new(
             IdDespesa: idDespesa,
@@ -191,6 +195,7 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             TipoDespesa: "Alimentação",
             Moeda: "BRL",
             Quantidade: 1m,
-            Valor: 437.70m);
+            Valor: 437.70m,
+            CodigoTipoDespesa: 1);
     }
 }

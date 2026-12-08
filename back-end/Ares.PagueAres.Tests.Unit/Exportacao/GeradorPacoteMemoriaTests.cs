@@ -32,7 +32,7 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             {
                 fonte.Solicitacoes.Add(FonteExportacaoFalsa.Solicitacao(i));
                 fonte.Anexos.Add(new AnexoExportacao(i, TipoTituloExportacao.Solicitacao, i, $"SOL-{i:D6}", 1, "Nota Fiscal",
-                    $"documento-{i}.pdf", new DateTime(2026, 11, 3)));
+                    $"documento-{i}.pdf", new DateTime(2026, 11, 3), 1));
             }
 
             // Conteúdo gerado sob demanda, um anexo por leitura, como a fonte real faz: só o base64 do anexo lido
