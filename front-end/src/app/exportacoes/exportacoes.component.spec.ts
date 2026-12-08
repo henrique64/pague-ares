@@ -958,6 +958,17 @@ describe('ExportacoesComponent', () => {
       expect(f.numeroDocumento).toBe('NF-1');
     });
 
+    it('na tela: a caixa Incluir anexos explica que cada título ganha a capa em PDF e os anexos', async () => {
+      montarTela();
+      await fixture.whenStable();
+      const el: HTMLElement = fixture.nativeElement;
+      const dica = el.querySelector('#dicaIncluirAnexos');
+
+      expect(dica?.textContent?.trim())
+        .toBe('Cada título ganha uma pasta com a capa em PDF (com centro de custo, projeto e PCA) e os anexos.');
+      expect(el.querySelector('#incluirAnexos')?.getAttribute('aria-describedby')).toBe('dicaIncluirAnexos');
+    });
+
     it('na tela: campo de texto, com dica; o erro aparece depois de tentar gerar', async () => {
       montarTela();
       await fixture.whenStable();

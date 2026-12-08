@@ -216,7 +216,12 @@
 
     <div class="row">
       <div class="col-md-6">
-        <mat-checkbox id="incluirAnexos" [(ngModel)]="form.incluirAnexos">Incluir anexos</mat-checkbox>
+        <mat-checkbox id="incluirAnexos" [(ngModel)]="form.incluirAnexos" aria-describedby="dicaIncluirAnexos">Incluir anexos</mat-checkbox>
+        <div>
+          <small id="dicaIncluirAnexos" class="text-muted">
+            Cada título ganha uma pasta com a capa em PDF (com centro de custo, projeto e PCA) e os anexos.
+          </small>
+        </div>
       </div>
       <div class="col-md-6">
         <div class="pull-right">
