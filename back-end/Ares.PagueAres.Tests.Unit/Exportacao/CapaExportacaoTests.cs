@@ -5,6 +5,8 @@ using Ares.PagueAres.Application.Exportacao.Capa;
 using Ares.PagueAres.Domain.Enums;
 using Ares.PagueAres.Domain.Exportacao;
 using FluentAssertions;
+using MigraDoc.DocumentObjectModel;
+using MigraDoc.Rendering;
 using PdfSharp.Fonts;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
@@ -656,6 +658,105 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             using var documento = AbrirPdf(CapaExportacao.GerarRddv(FonteExportacaoFalsa.Rddv(45), despesas, Rodape));
 
             documento.PageCount.Should().BeGreaterThan(1);
+        }
+
+        // ---- Quebra de página: o resumo do RDDV não se divide ----
+
+        /// <summary>
+        /// Páginas (a partir de 1) em que o MigraDoc pôs linhas da tabela cuja primeira coluna do cabeçalho é
+        /// <paramref name="primeiroCabecalho"/>. Uma tabela dividida entre páginas aparece em mais de uma.
+        /// </summary>
+        private static List<int> PaginasDaTabela(ModeloCapa modelo, string primeiroCabecalho)
+        {
+            var documento = RenderizadorCapa.MontarDocumento(modelo, Rodape);
+            var renderizador = new DocumentRenderer(documento);
+            renderizador.PrepareDocument();
+
+            var tabela = documento.LastSection.Elements.OfType<MigraDoc.DocumentObjectModel.Tables.Table>().Single(t =>
+                string.Concat(t.Rows[0].Cells[0].Elements.OfType<Paragraph>().SelectMany(p => p.Elements.OfType<MigraDoc.DocumentObjectModel.Text>())
+                    .Select(texto => texto.Content)) == primeiroCabecalho);
+
+            var paginas = new List<int>();
+            for (var pagina = 1; pagina <= renderizador.FormattedDocument!.PageCount; pagina++)
+            {
+                if (renderizador.GetRenderInfoFromPage(pagina)!.Any(info => ReferenceEquals(info.DocumentObject, tabela)))
+                {
+                    paginas.Add(pagina);
+                }
+            }
+
+            return paginas;
+        }
+
+        /// <summary>O RDDV do PDF de exemplo em que a linha Total do resumo ficou sozinha no topo da segunda página.</summary>
+        private static (RddvExportacao Rddv, List<DespesaRddvExportacao> Despesas) RddvDoExemploComTotalSolto()
+        {
+            var rddv = FonteExportacaoFalsa.Rddv(45) with
+            {
+                NomeFuncionario = "João Exemplo da Silva Sauro",
+                Finalidade = "Visita a cliente fictício para apresentação da proposta comercial e reunião de alinhamento do projeto.",
+                TipoViagem = "Internacional", LocalViagem = "Lisboa, Portugal",
+                DataInicio = new DateTime(2026, 10, 20), DataFim = new DateTime(2026, 10, 27), DataVencimento = new DateTime(2026, 11, 15),
+                Moeda = "Euro", DiariaViagem = true, Diarias = 7m, ValorDiaria = 80m, Adiantamento = true, ValorAdiantamento = 1500m,
+                SaldoCartaoVtm = 250m, TipoAutorizacao = 2, IdTipoViagem = 3,
+                Observacao = "Trajeto do veículo próprio: aeroporto, hotel e cliente.\nJantar com três pessoas: A, B e C."
+            };
+            var despesas = new[] { (20, 3, 1450.90m), (20, 1, 32.50m), (21, 2, 420m), (21, 1, 48.75m), (22, 4, 35.40m),
+                    (23, 1, 61.20m), (24, 8, 90m), (25, 10, 25m), (26, 12, 17.80m), (27, 4, 41.10m) }
+                .Select((d, i) => Despesa(i + 1, d.Item2, d.Item3, dia: d.Item1)).ToList();
+            return (rddv, despesas);
+        }
+
+        [Fact]
+        public void MontarRddv_OResumoPedeParaFicarJuntoEAsDemaisTabelasNao()
+        {
+            var modelo = CapaExportacao.MontarRddv(FonteExportacaoFalsa.Rddv(45), [Despesa(1, 1, 10m)]);
+
+            modelo.Blocos.OfType<TabelaCapa>().Should().ContainSingle(t => t.ManterJunta).Which.Titulo.Should().Be("Resumo");
+        }
+
+        [Fact]
+        public void MontarSolicitacao_NenhumaTabelaPedeParaFicarJunta_ALayoutDaSolicitacaoNaoMuda()
+        {
+            var modelo = CapaExportacao.MontarSolicitacao(FonteExportacaoFalsa.Solicitacao(123) with { TipoAutorizacao = 1 },
+                [Anexo(1, 1), Anexo(2, 2, idTipoDocumento: 9, tipoDocumento: "Autorização")]);
+
+            modelo.Blocos.OfType<TabelaCapa>().Should().HaveCountGreaterThan(1).And.OnlyContain(t => !t.ManterJunta);
+        }
+
+        [Fact]
+        public void Renderizar_RddvDoExemploComTotalSolto_ResumoFicaInteiroNaMesmaPagina()
+        {
+            var (rddv, despesas) = RddvDoExemploComTotalSolto();
+
+            var paginas = PaginasDaTabela(CapaExportacao.MontarRddv(rddv, despesas), "Item");
+
+            paginas.Should().HaveCount(1, "o resumo não pode ser dividido: a linha Total não fica sozinha no topo de outra página");
+        }
+
+        /// <summary>
+        /// Varre quantidades de despesas de 0 a 95 (mais de duas páginas de despesas): a posição do resumo na página muda a cada
+        /// despesa, então passa por todos os pontos em que ele cairia atravessando o fim da página. Em nenhum deles o resumo
+        /// se divide, nem a linha Total fica sozinha.
+        /// </summary>
+        [Fact]
+        public void Renderizar_RddvComQualquerQuantidadeDeDespesas_ResumoNuncaSeDivideEntrePaginas()
+        {
+            var rddv = FonteExportacaoFalsa.Rddv(45) with { Adiantamento = true, ValorAdiantamento = 100m, SaldoCartaoVtm = 50m, IdTipoViagem = 2 };
+            var divididos = new List<string>();
+
+            for (var quantidade = 0; quantidade <= 95; quantidade++)
+            {
+                var despesas = Enumerable.Range(1, quantidade).Select(i => Despesa(i, 1 + i % 12, i)).ToList();
+
+                var paginas = PaginasDaTabela(CapaExportacao.MontarRddv(rddv, despesas), "Item");
+                if (paginas.Count != 1)
+                {
+                    divididos.Add($"{quantidade} despesas: resumo nas páginas {string.Join(", ", paginas)}");
+                }
+            }
+
+            divididos.Should().BeEmpty();
         }
 
         [Fact]

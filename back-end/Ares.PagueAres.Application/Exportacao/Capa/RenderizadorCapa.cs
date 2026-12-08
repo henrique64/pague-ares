@@ -32,6 +32,25 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
 
         public static byte[] Renderizar(ModeloCapa modelo, RodapeCapa rodape)
         {
+            var documento = MontarDocumento(modelo, rodape);
+
+            var renderizador = new PdfDocumentRenderer { Document = documento };
+            renderizador.RenderDocument();
+            // O PDFsharp grava a data com o deslocamento do fuso do servidor; a hora local do servidor mantém o instante certo.
+            renderizador.PdfDocument.Info.CreationDate = rodape.GeradoEm.LocalDateTime;
+
+            using var saida = new MemoryStream();
+            renderizador.PdfDocument.Save(saida, false);
+            return saida.ToArray();
+        }
+
+        /// <summary>
+        /// Monta o documento do MigraDoc (estilos, cabeçalho, rodapé e blocos) sem desenhá-lo. Separado de
+        /// <see cref="Renderizar"/> para que os testes possam pedir ao MigraDoc em que página cada tabela caiu, sem depender
+        /// de ler texto de dentro do PDF.
+        /// </summary>
+        internal static Document MontarDocumento(ModeloCapa modelo, RodapeCapa rodape)
+        {
             ArgumentNullException.ThrowIfNull(modelo);
             ArgumentNullException.ThrowIfNull(rodape);
 
@@ -79,14 +98,7 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                 }
             }
 
-            var renderizador = new PdfDocumentRenderer { Document = documento };
-            renderizador.RenderDocument();
-            // O PDFsharp grava a data com o deslocamento do fuso do servidor; a hora local do servidor mantém o instante certo.
-            renderizador.PdfDocument.Info.CreationDate = rodape.GeradoEm.LocalDateTime;
-
-            using var saida = new MemoryStream();
-            renderizador.PdfDocument.Save(saida, false);
-            return saida.ToArray();
+            return documento;
         }
 
         private static void DefinirEstilos(Document documento)
@@ -271,6 +283,13 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                     AlinharSeNecessario(celula, modelo, i);
                     AdicionarTexto(celula, valores[i]);
                 }
+            }
+
+            // KeepWith = n prende as n linhas seguintes à linha atual na mesma página; na primeira linha (o cabeçalho), prende a
+            // tabela inteira. O título do bloco já fica com a tabela pelo KeepWithNext do estilo.
+            if (modelo.ManterJunta && tabela.Rows.Count > 1)
+            {
+                tabela.Rows[0].KeepWith = tabela.Rows.Count - 1;
             }
         }
 

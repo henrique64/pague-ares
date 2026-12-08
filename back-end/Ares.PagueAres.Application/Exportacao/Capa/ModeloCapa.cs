@@ -52,6 +52,15 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
         /// resumo do RDDV. Nulo: nenhuma.
         /// </summary>
         public IReadOnlyList<int>? LinhasEmNegrito { get; init; }
+
+        /// <summary>
+        /// Tabela curta que não pode ser dividida entre páginas (o resumo do RDDV): o cabeçalho e todas as linhas ficam
+        /// na mesma página, e a tabela inteira passa para a página seguinte quando não cabe no que sobrou da atual. Sem
+        /// isso, o MigraDoc pode deixar só a última linha (o total) sozinha no topo da página seguinte, com o cabeçalho
+        /// repetido. Só vale para tabela que cabe numa página; as tabelas longas (os anexos da solicitação, as despesas)
+        /// continuam quebrando onde a página acaba.
+        /// </summary>
+        public bool ManterJunta { get; init; }
     }
 
     /// <summary>Parágrafo de texto corrido (por exemplo, as notas fixas do rodapé do relatório do RDDV).</summary>

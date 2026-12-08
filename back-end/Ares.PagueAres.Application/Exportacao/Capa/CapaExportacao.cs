@@ -202,6 +202,9 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
         /// <item>Disposição: a tela põe as despesas e o resumo lado a lado; a capa os põe um abaixo do outro, e o resumo
         /// se chama "Resumo" e não "RESUMO". Centro de custo, projeto e PCA ficam numa seção própria, com esse título,
         /// em vez de dividir a linha com outros campos; a finalidade ocupa a largura inteira.</item>
+        /// <item>Quebra de página: o resumo nunca é dividido entre páginas (<see cref="TabelaCapa.ManterJunta"/>); se não
+        /// cabe no que sobrou da página, passa inteiro para a seguinte, para o Total não ficar sozinho no topo dela. A tela,
+        /// sem página, não tem esse caso.</item>
         /// <item>Data de emissão, vencimento e período saem como estão gravados, sem conversão de fuso, o mesmo
         /// tratamento da planilha. O "//" solto da linha do período, na tela, não é reproduzido.</item>
         /// <item>"Data do Relatório" (hora em que a tela foi aberta) não existe: o rodapé de cada página traz o número da
@@ -274,7 +277,9 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                 {
                     Larguras = [3, 1.6],
                     ColunasADireita = [1],
-                    LinhasEmNegrito = [posicaoSubtotal, posicaoTotal]
+                    LinhasEmNegrito = [posicaoSubtotal, posicaoTotal],
+                    // Cabe numa página (até 17 linhas) e é lido de uma vez: dividida, deixava o Total sozinho no topo da página seguinte.
+                    ManterJunta = true
                 },
                 new SecaoCapa("Observações do relatório",
                 [

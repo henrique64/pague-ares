@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using Ares.PagueAres.Application.Configuration;
+using Ares.PagueAres.Application.Exportacao.Capa;
 using Ares.PagueAres.Domain.Dtos.Exportacao;
 using Ares.PagueAres.Domain.Enums;
 using Ares.PagueAres.Domain.Exportacao;
@@ -11,10 +12,12 @@ using Microsoft.Extensions.Options;
 namespace Ares.PagueAres.Application.Exportacao
 {
     /// <summary>
-    /// Gera o pacote ZIP da exportação (contrato C2) direto no stream de destino: primeiro os anexos, lidos um a um
-    /// da fonte e decodificados em blocos (com tamanho e SHA-256 calculados na escrita); depois a planilha
-    /// <c>titulos.xlsx</c>, os índices <c>indice.csv</c> e <c>indice.json</c> e o <c>LEIA-ME.txt</c>. Em memória
-    /// ficam só os metadados e um anexo por vez.
+    /// Gera o pacote ZIP da exportação (contrato C2) direto no stream de destino: primeiro, título a título, a capa em PDF
+    /// (<c>&lt;código&gt;/00-CAPA-&lt;código&gt;.pdf</c>, só com anexos incluídos) e os anexos, lidos um a um da fonte e
+    /// decodificados em blocos (com tamanho e SHA-256 calculados na escrita); depois a planilha <c>titulos.xlsx</c>, os índices
+    /// <c>indice.csv</c> e <c>indice.json</c> e o <c>LEIA-ME.txt</c>. A capa não é anexo: não entra nos totais, no limite de
+    /// bytes, no <c>indice.csv</c> nem na aba Anexos, e é registrada só em <c>titulos[].capa</c> do <c>indice.json</c>. Em
+    /// memória ficam só os metadados, um anexo e uma capa (dezenas de KB) por vez.
     /// </summary>
     public sealed class GeradorPacoteExportacao : IGeradorPacoteExportacao
     {
@@ -78,7 +81,19 @@ namespace Ares.PagueAres.Application.Exportacao
                 ? await PlanejarAnexosAsync(titulos, ct)
                 : new Dictionary<string, List<AnexoPlanejado>>(StringComparer.Ordinal);
 
+            // A capa mostra o registro do título e, na solicitação, os anexos listados. Os registros entram pelo código recalculado,
+            // o mesmo da pasta, e as despesas pelo id do RDDV.
+            var solicitacoesPorCodigo = solicitacoes
+                .GroupBy(s => CodigoTitulo.Formatar(TipoTituloExportacao.Solicitacao, s.Id), StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            var rddvsPorCodigo = rddvs
+                .GroupBy(r => CodigoTitulo.Formatar(TipoTituloExportacao.Rddv, r.Id), StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            var despesasPorRddv = despesas.ToLookup(d => d.IdRddv);
+            var rodapeCapa = new RodapeCapa(idExportacao, geradoEm, _fuso.Rotulo(geradoEm));
+
             var arquivos = new List<ArquivoPacoteExportacao>();
+            var capas = new Dictionary<string, CapaPacoteExportacao>(StringComparer.Ordinal);
             var quantidadePorTitulo = new Dictionary<string, int>(StringComparer.Ordinal);
             long bytesAnexos = 0;
             long limiteBytes = _settings.MaxBytesPorExportacao;
@@ -92,7 +107,21 @@ namespace Ares.PagueAres.Application.Exportacao
 
                 foreach (var titulo in titulos)
                 {
-                    if (anexosPorTitulo.TryGetValue(titulo.Codigo, out var planejados))
+                    anexosPorTitulo.TryGetValue(titulo.Codigo, out var planejados);
+
+                    if (filtro.IncluirAnexos)
+                    {
+                        // A capa é a primeira entrada da pasta do título, antes dos anexos. Só usa metadados: nunca lê conteúdo de
+                        // anexo. Um anexo listado que some antes da leitura (veja EscreverAnexoAsync) continua citado na capa:
+                        // ela mostra o registro de quando o pacote foi planejado, e a capa já foi escrita nesse ponto.
+                        ct.ThrowIfCancellationRequested();
+
+                        var anexosDaCapa = planejados is null ? [] : planejados.Select(p => p.Anexo).ToList();
+                        capas[titulo.Codigo] = await EscreverCapaAsync(zip, titulo, solicitacoesPorCodigo, rddvsPorCodigo, despesasPorRddv,
+                            anexosDaCapa, rodapeCapa, ct);
+                    }
+
+                    if (planejados is not null)
                     {
                         foreach (var planejado in planejados)
                         {
@@ -122,11 +151,22 @@ namespace Ares.PagueAres.Application.Exportacao
 
                 ct.ThrowIfCancellationRequested();
 
+                foreach (var arquivo in arquivos)
+                {
+                    quantidadePorTitulo[arquivo.CodigoTitulo] = quantidadePorTitulo.GetValueOrDefault(arquivo.CodigoTitulo) + 1;
+                }
+
+                // Tem pasta no pacote o título com capa ou com anexos; a planilha liga o código a ela, e o índice grava a pasta.
+                var titulosComPasta = titulos
+                    .Where(t => capas.ContainsKey(t.Codigo) || quantidadePorTitulo.ContainsKey(t.Codigo))
+                    .Select(t => t.Codigo)
+                    .ToHashSet(StringComparer.Ordinal);
+
                 // O ClosedXML monta a planilha inteira em memória (só metadados, sem anexos) e precisa de um stream
                 // com posicionamento para salvar; a entrada do ZIP não tem, então a planilha passa por um buffer.
                 using (var planilha = new MemoryStream())
                 {
-                    PlanilhaExportacao.Escrever(planilha, solicitacoes, rddvs, despesas, arquivos);
+                    PlanilhaExportacao.Escrever(planilha, solicitacoes, rddvs, despesas, arquivos, titulosComPasta);
                     planilha.Position = 0;
                     await using var entrada = zip.CreateEntry(ArquivoPlanilha, CompressionLevel.Fastest).Open();
                     await planilha.CopyToAsync(entrada, ct);
@@ -138,12 +178,9 @@ namespace Ares.PagueAres.Application.Exportacao
                 }
 
                 var totais = new TotaisPacoteExportacao(solicitacoes.Count, rddvs.Count, despesas.Count, arquivos.Count, bytesAnexos);
-                foreach (var arquivo in arquivos)
-                {
-                    quantidadePorTitulo[arquivo.CodigoTitulo] = quantidadePorTitulo.GetValueOrDefault(arquivo.CodigoTitulo) + 1;
-                }
                 var titulosIndice = titulos
-                    .Select(t => new TituloPacoteExportacao(t.Codigo, t.Tipo, t.Id, quantidadePorTitulo.GetValueOrDefault(t.Codigo)))
+                    .Select(t => new TituloPacoteExportacao(t.Codigo, t.Tipo, t.Id, quantidadePorTitulo.GetValueOrDefault(t.Codigo),
+                        capas.GetValueOrDefault(t.Codigo)))
                     .ToList();
 
                 await using (var entrada = zip.CreateEntry(ArquivoIndiceJson, CompressionLevel.Fastest).Open())
@@ -195,6 +232,30 @@ namespace Ares.PagueAres.Application.Exportacao
             }
 
             return resultado;
+        }
+
+        /// <summary>
+        /// Gera a capa em PDF do título (Solicitação ou RDDV) e a escreve como a primeira entrada da pasta dele. Devolve o
+        /// registro da capa (arquivo, caminho, tamanho e SHA-256 dos bytes gravados) para o <c>indice.json</c>; ela nunca é
+        /// somada aos anexos.
+        /// </summary>
+        private async Task<CapaPacoteExportacao> EscreverCapaAsync(ZipArchive zip, TituloPlanejado titulo,
+            IReadOnlyDictionary<string, SolicitacaoExportacao> solicitacoes, IReadOnlyDictionary<string, RddvExportacao> rddvs,
+            ILookup<int, DespesaRddvExportacao> despesasPorRddv, IReadOnlyList<AnexoExportacao> anexosDoTitulo, RodapeCapa rodape,
+            CancellationToken ct)
+        {
+            var bytes = titulo.Tipo == TipoTituloExportacao.Solicitacao
+                ? CapaExportacao.GerarSolicitacao(solicitacoes[titulo.Codigo], anexosDoTitulo, rodape)
+                : CapaExportacao.GerarRddv(rddvs[titulo.Codigo], despesasPorRddv[titulo.Id].ToList(), rodape);
+
+            var arquivo = CapaExportacao.NomeArquivo(titulo.Codigo);
+            var caminho = NomesPacote.CaminhoEntrada(titulo.Codigo, arquivo);
+            await using (var entrada = zip.CreateEntry(caminho, CompressionLevel.Fastest).Open())
+            {
+                await entrada.WriteAsync(bytes, ct);
+            }
+
+            return new CapaPacoteExportacao(arquivo, caminho, bytes.LongLength, Convert.ToHexStringLower(SHA256.HashData(bytes)));
         }
 
         /// <summary>
@@ -284,8 +345,11 @@ namespace Ares.PagueAres.Application.Exportacao
             texto.Append("- titulos.xlsx: planilha com as abas Solicitações, RDDVs, Despesas dos RDDVs e Anexos.\r\n");
             texto.Append("- indice.csv: lista dos anexos (separada por ponto e vírgula), com o tamanho e o SHA-256 de cada arquivo.\r\n");
             texto.Append("- indice.json: o mesmo índice em JSON, com os filtros usados, os totais e todos os títulos exportados.\r\n");
-            texto.Append("- Pastas SOL-xxxxxx (solicitações) e RDDV-xxxxxx (RDDVs): uma pasta por título com anexos; o nome de\r\n");
-            texto.Append("  cada anexo começa pelo tipo de documento.\r\n");
+            texto.Append("- Pastas SOL-xxxxxx (solicitações) e RDDV-xxxxxx (RDDVs): com a opção \"Incluir anexos\" marcada, uma pasta\r\n");
+            texto.Append("  por título, com a capa e os anexos dele; o nome de cada anexo começa pelo tipo de documento.\r\n");
+            texto.Append("- 00-CAPA-<código>.pdf, o primeiro arquivo de cada pasta: a capa do título, com a tela da solicitação ou do\r\n");
+            texto.Append("  RDDV (inclusive centro de custo, projeto e PCA). A capa não conta como anexo: não entra no indice.csv, na\r\n");
+            texto.Append("  aba Anexos da planilha nem nos totais. O indice.json a lista em titulos[].capa, com o tamanho e o SHA-256.\r\n");
             texto.Append("- LEIA-ME.txt: este arquivo.\r\n");
             texto.Append("\r\n");
             texto.Append("Para conferir a integridade de um anexo, compare o SHA-256 do índice com o do arquivo\r\n");
