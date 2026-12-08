@@ -3,6 +3,7 @@ using System.Text;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
 using MigraDoc.Rendering;
+using PdfSharp.Drawing;
 
 namespace Ares.PagueAres.Application.Exportacao.Capa
 {
@@ -21,6 +22,39 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
 
         private const double MargemMm = 15;
         private const double LarguraUtilMm = 210 - 2 * MargemMm;
+
+        private const double TamanhoFonteNormal = 9;
+        private const double TamanhoFonteTitulo = 13;
+        private const double TamanhoFonteCodigo = 11;
+
+        /// <summary>Recuo interno, à esquerda e à direita, das células das grades e tabelas (ver <see cref="NovaTabela"/>).</summary>
+        private const double RecuoCelulaPt = 3;
+
+        /// <summary>
+        /// Recuo interno padrão de uma célula do MigraDoc (1,2 mm), usado na tabela sem bordas do cabeçalho, que não define o seu.
+        /// </summary>
+        private const double RecuoCelulaPadraoPt = 1.2 * 72 / 25.4;
+
+        /// <summary>
+        /// Largura do texto de um campo de linha inteira: a largura útil menos os recuos (3 pt de cada lado), a distância da
+        /// borda ao texto (3 pt de cada lado) e a espessura das bordas (0,5 pt de cada lado).
+        /// </summary>
+        private static readonly double LarguraLinhaInteiraPt = Unit.FromMillimeter(LarguraUtilMm).Point - 2 * (3 + 3 + 0.5);
+
+        /// <summary>
+        /// Largura de glifo, em múltiplos do tamanho da fonte, que nenhum caractere dos alfabetos latino, grego e cirílico da
+        /// Roboto passa (o mais largo, U+20AF em negrito, tem 1,32): palavra com até largura ÷ (tamanho × isto) caracteres
+        /// cabe na linha com certeza, e só as maiores precisam ser medidas.
+        /// </summary>
+        private const double LarguraMaximaGlifoEm = 1.35;
+
+        /// <summary>
+        /// Campo de grade cujo texto, medido, passa desta quantidade de linhas na largura da célula sai como campo de linha
+        /// inteira. Uma linha de tabela do MigraDoc não quebra de página: a parte que não cabe na página é desenhada abaixo da
+        /// folha e se perde. A estimativa ignora a sobra do fim de cada linha, que no pior caso dobra a altura; 25 linhas
+        /// estimadas dão no máximo cerca de 50 linhas reais (uns 530 pt), abaixo dos 742 pt do corpo de uma página A4.
+        /// </summary>
+        private const int MaximoLinhasEstimadasNaGrade = 25;
 
         private static readonly Color CorBorda = new(0xFF, 0xBF, 0xBF, 0xBF);
         private static readonly Color CorCabecalho = new(0xFF, 0xE8, 0xE8, 0xE8);
@@ -91,7 +125,7 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                         var paragrafo = secao.AddParagraph();
                         paragrafo.Format.SpaceBefore = Unit.FromPoint(4);
                         paragrafo.Format.Font.Size = 8;
-                        AdicionarTexto(paragrafo, p.Texto);
+                        AdicionarTexto(paragrafo, p.Texto, Unit.FromMillimeter(LarguraUtilMm).Point, 8);
                         break;
                     default:
                         throw new NotSupportedException($"Bloco de capa não suportado: {bloco?.GetType().Name ?? "nulo"}.");
@@ -105,7 +139,7 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
         {
             var normal = documento.Styles[StyleNames.Normal]!;
             normal.Font.Name = ResolvedorFontesCapa.Familia;
-            normal.Font.Size = 9;
+            normal.Font.Size = TamanhoFonteNormal;
 
             var rodape = documento.Styles[StyleNames.Footer]!;
             rodape.Font.Name = ResolvedorFontesCapa.Familia;
@@ -141,17 +175,19 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             imagem.Width = Unit.FromMillimeter(55);
             imagem.LockAspectRatio = true;
 
+            var largura = Unit.FromMillimeter(LarguraUtilMm / 2).Point - 2 * RecuoCelulaPadraoPt;
+
             var titulo = linha.Cells[1].AddParagraph();
             titulo.Format.Alignment = ParagraphAlignment.Right;
-            titulo.Format.Font.Size = 13;
+            titulo.Format.Font.Size = TamanhoFonteTitulo;
             titulo.Format.Font.Bold = true;
-            AdicionarTexto(titulo, modelo.Titulo.ToUpper(CultureInfo.InvariantCulture));
+            AdicionarTexto(titulo, modelo.Titulo.ToUpper(CultureInfo.InvariantCulture), largura, TamanhoFonteTitulo, negrito: true);
 
             var codigo = linha.Cells[1].AddParagraph();
             codigo.Format.Alignment = ParagraphAlignment.Right;
-            codigo.Format.Font.Size = 11;
+            codigo.Format.Font.Size = TamanhoFonteCodigo;
             codigo.Format.Font.Bold = true;
-            AdicionarTexto(codigo, modelo.Codigo);
+            AdicionarTexto(codigo, modelo.Codigo, largura, TamanhoFonteCodigo, negrito: true);
 
             secao.AddParagraph().Format.SpaceAfter = Unit.FromPoint(2);
         }
@@ -161,7 +197,8 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             var paragrafo = secao.Footers.Primary.AddParagraph();
             paragrafo.Style = EstiloRodape;
             var geradoEm = rodape.GeradoEm.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
-            AdicionarTexto(paragrafo, $"Exportação nº {rodape.IdExportacao} · gerada em {geradoEm} ({rodape.RotuloFuso}) · página ");
+            AdicionarTexto(paragrafo, $"Exportação nº {rodape.IdExportacao} · gerada em {geradoEm} ({rodape.RotuloFuso}) · página ",
+                Unit.FromMillimeter(LarguraUtilMm).Point, 7);
             paragrafo.AddPageField();
             paragrafo.AddText(" de ");
             paragrafo.AddNumPagesField();
@@ -173,25 +210,28 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
 
             var paragrafo = secao.AddParagraph();
             paragrafo.Style = EstiloTituloBloco;
-            AdicionarTexto(paragrafo, titulo.ToUpper(CultureInfo.InvariantCulture));
+            AdicionarTexto(paragrafo, titulo.ToUpper(CultureInfo.InvariantCulture), Unit.FromMillimeter(LarguraUtilMm).Point, 9.5, negrito: true);
         }
 
         /// <summary>
         /// Campos comuns em grade de <see cref="SecaoCapa.Colunas"/> colunas; um campo de linha inteira interrompe a grade
-        /// e sai como parágrafo com borda, que pode quebrar de página (uma linha de tabela do MigraDoc não quebra).
+        /// e sai como parágrafo com borda, que pode quebrar de página (uma linha de tabela do MigraDoc não quebra). Campo de
+        /// grade com texto alto demais para uma célula (ver <see cref="MaximoLinhasEstimadasNaGrade"/>) também sai como linha
+        /// inteira, para que nenhum trecho fique abaixo do fim da página.
         /// </summary>
         private static void Secao(Section secao, SecaoCapa modelo)
         {
             TituloBloco(secao, modelo.Titulo);
 
             var colunas = Math.Max(1, modelo.Colunas);
+            var larguraCelula = Unit.FromMillimeter(LarguraUtilMm / colunas).Point - 2 * RecuoCelulaPt;
             Table? grade = null;
             Row? linha = null;
             var coluna = 0;
 
             foreach (var campo in modelo.Campos)
             {
-                if (campo.LinhaInteira)
+                if (campo.LinhaInteira || PodePassarDeUmaPagina(campo.Valor, larguraCelula))
                 {
                     grade = null;
                     linha = null;
@@ -211,9 +251,35 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                 }
 
                 var celula = linha.Cells[coluna++];
-                celula.AddParagraph(Limpar(campo.Rotulo)).Style = EstiloRotulo;
-                AdicionarTexto(celula.AddParagraph(), campo.Valor);
+                var rotulo = celula.AddParagraph();
+                rotulo.Style = EstiloRotulo;
+                AdicionarTexto(rotulo, campo.Rotulo, larguraCelula, 7);
+                AdicionarTexto(celula.AddParagraph(), campo.Valor, larguraCelula);
             }
+        }
+
+        /// <summary>
+        /// Diz se o texto, numa célula de grade de <paramref name="larguraPt"/>, pode passar de
+        /// <see cref="MaximoLinhasEstimadasNaGrade"/> linhas. Cada linha do texto conta a largura medida dividida pela largura
+        /// da célula (no mínimo 1). Texto curto nem é medido: o limite superior pela largura máxima de glifo já resolve.
+        /// </summary>
+        private static bool PodePassarDeUmaPagina(string? texto, double larguraPt)
+        {
+            var linhas = Limpar(texto).Split('\n');
+            var caracteres = linhas.Sum(l => l.Length);
+            if (caracteres * TamanhoFonteNormal * LarguraMaximaGlifoEm / larguraPt + linhas.Length <= MaximoLinhasEstimadasNaGrade)
+            {
+                return false;
+            }
+
+            var estimadas = 0;
+            foreach (var linha in linhas)
+            {
+                estimadas += Math.Max(1, (int)Math.Ceiling(MedidorTextoCapa.Largura(linha, TamanhoFonteNormal, negrito: false) / larguraPt));
+                if (estimadas > MaximoLinhasEstimadasNaGrade) return true;
+            }
+
+            return false;
         }
 
         private static void CampoLinhaInteira(Section secao, CampoCapa campo)
@@ -228,11 +294,11 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             paragrafo.Format.SpaceBefore = Unit.FromPoint(3);
             paragrafo.Format.SpaceAfter = Unit.FromPoint(3);
 
-            var rotulo = paragrafo.AddFormattedText(Limpar(campo.Rotulo));
+            var rotulo = paragrafo.AddFormattedText(QuebrarPalavrasLongas(Limpar(campo.Rotulo), LarguraLinhaInteiraPt, 7, negrito: false));
             rotulo.Size = 7;
             rotulo.Color = CorRotulo;
             paragrafo.AddLineBreak();
-            AdicionarTexto(paragrafo, campo.Valor);
+            AdicionarTexto(paragrafo, campo.Valor, LarguraLinhaInteiraPt);
         }
 
         private static void Tabela(Section secao, TabelaCapa modelo)
@@ -245,6 +311,7 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                 : Enumerable.Repeat(1d, quantidade).ToList();
 
             var tabela = NovaTabela(secao, pesos);
+            var largurasTexto = Enumerable.Range(0, tabela.Columns.Count).Select(i => tabela.Columns[i].Width.Point - 2 * RecuoCelulaPt).ToList();
 
             var cabecalho = tabela.AddRow();
             cabecalho.HeadingFormat = true;
@@ -254,7 +321,7 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             {
                 var titulo = cabecalho.Cells[i].AddParagraph();
                 AlinharSeNecessario(titulo, modelo, i);
-                AdicionarTexto(titulo, modelo.Cabecalhos[i]);
+                AdicionarTexto(titulo, modelo.Cabecalhos[i], largurasTexto[i], negrito: true);
             }
 
             if (modelo.Linhas.Count == 0)
@@ -265,7 +332,7 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                     vazia.Cells[0].MergeRight = quantidade - 1;
                     var paragrafo = vazia.Cells[0].AddParagraph();
                     paragrafo.Format.Font.Italic = true;
-                    AdicionarTexto(paragrafo, modelo.TextoSemLinhas);
+                    AdicionarTexto(paragrafo, modelo.TextoSemLinhas, Unit.FromMillimeter(LarguraUtilMm).Point - 2 * RecuoCelulaPt);
                 }
 
                 return;
@@ -275,13 +342,14 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             {
                 var valores = modelo.Linhas[numero];
                 var linha = tabela.AddRow();
-                if (modelo.LinhasEmNegrito?.Contains(numero) == true) linha.Format.Font.Bold = true;
+                var negrito = modelo.LinhasEmNegrito?.Contains(numero) == true;
+                if (negrito) linha.Format.Font.Bold = true;
 
                 for (var i = 0; i < quantidade && i < valores.Count; i++)
                 {
                     var celula = linha.Cells[i].AddParagraph();
                     AlinharSeNecessario(celula, modelo, i);
-                    AdicionarTexto(celula, valores[i]);
+                    AdicionarTexto(celula, valores[i], largurasTexto[i], negrito: negrito);
                 }
             }
 
@@ -305,8 +373,8 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             tabela.Borders.Width = 0.5;
             tabela.TopPadding = Unit.FromPoint(2);
             tabela.BottomPadding = Unit.FromPoint(2);
-            tabela.LeftPadding = Unit.FromPoint(3);
-            tabela.RightPadding = Unit.FromPoint(3);
+            tabela.LeftPadding = Unit.FromPoint(RecuoCelulaPt);
+            tabela.RightPadding = Unit.FromPoint(RecuoCelulaPt);
 
             var total = pesos.Sum();
             foreach (var peso in pesos)
@@ -317,14 +385,19 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             return tabela;
         }
 
-        /// <summary>Acrescenta o texto ao parágrafo, com as quebras de linha do texto original como quebras de linha do PDF.</summary>
-        private static void AdicionarTexto(Paragraph paragrafo, string? texto)
+        /// <summary>
+        /// Acrescenta o texto ao parágrafo, com as quebras de linha do texto original como quebras de linha do PDF.
+        /// <paramref name="larguraPt"/> é a largura disponível para o texto (a da coluna, sem os recuos), usada para quebrar
+        /// as palavras que não cabem nela (ver <see cref="QuebrarPalavrasLongas"/>).
+        /// </summary>
+        private static void AdicionarTexto(Paragraph paragrafo, string? texto, double larguraPt,
+            double tamanhoFonte = TamanhoFonteNormal, bool negrito = false)
         {
             var linhas = Limpar(texto).Split('\n');
             for (var i = 0; i < linhas.Length; i++)
             {
                 if (i > 0) paragrafo.AddLineBreak();
-                if (linhas[i].Length > 0) paragrafo.AddText(QuebrarPalavrasLongas(linhas[i]));
+                if (linhas[i].Length > 0) paragrafo.AddText(QuebrarPalavrasLongas(linhas[i], larguraPt, tamanhoFonte, negrito));
             }
         }
 
@@ -359,30 +432,73 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
             return resultado.ToString();
         }
 
-        // Palavra sem espaço maior que isso (nome de arquivo, observação colada) ganha pontos de quebra a cada trecho
-        // deste tamanho; sem eles, o MigraDoc deixaria o texto vazar da célula por cima da coluna vizinha.
-        private const int TamanhoMaximoPalavra = 25;
-
-        /// <summary>Insere espaço de largura zero (U+200B) a cada <see cref="TamanhoMaximoPalavra"/> caracteres de uma palavra longa.</summary>
-        private static string QuebrarPalavrasLongas(string texto)
+        /// <summary>
+        /// Insere espaço de largura zero (<c>'\u200B'</c>, ponto de quebra que o MigraDoc respeita e não desenha) entre os
+        /// caracteres de cada palavra mais larga que <paramref name="larguraPt"/>. Sem isso, o MigraDoc não quebra a palavra
+        /// e ela vaza da célula por cima da coluna vizinha (nome de arquivo, código ou observação colada sem espaço). Com um
+        /// ponto de quebra entre cada caractere, o MigraDoc enche cada linha até a largura da coluna, seja ela qual for. As
+        /// palavras que cabem na linha não mudam: continuam inteiras, passando para a linha seguinte quando preciso.
+        /// </summary>
+        private static string QuebrarPalavrasLongas(string texto, double larguraPt, double tamanhoFonte, bool negrito)
         {
-            var corrido = 0;
+            // Palavra com até este número de caracteres cabe com certeza; só as maiores são medidas.
+            var cabeSemMedir = Math.Max(1, (int)(larguraPt / (tamanhoFonte * LarguraMaximaGlifoEm)));
+
             StringBuilder? resultado = null;
-            for (var i = 0; i < texto.Length; i++)
+            var inicio = 0;
+            for (var i = 0; i <= texto.Length; i++)
             {
-                var c = texto[i];
-                corrido = char.IsWhiteSpace(c) ? 0 : corrido + 1;
-                if (corrido > TamanhoMaximoPalavra && !char.IsLowSurrogate(c))
+                if (i < texto.Length && !char.IsWhiteSpace(texto[i])) continue;
+
+                var tamanho = i - inicio;
+                if (tamanho > cabeSemMedir && MedidorTextoCapa.Largura(texto.Substring(inicio, tamanho), tamanhoFonte, negrito) > larguraPt)
                 {
-                    resultado ??= new StringBuilder(texto, 0, i, texto.Length + texto.Length / TamanhoMaximoPalavra);
-                    resultado.Append('​');
-                    corrido = 1;
+                    resultado ??= new StringBuilder(texto, 0, inicio, texto.Length * 2);
+                    for (var j = inicio; j < i; j++)
+                    {
+                        if (j > inicio && PodeQuebrarAntes(texto[j])) resultado.Append('\u200B');
+                        resultado.Append(texto[j]);
+                    }
+                }
+                else
+                {
+                    resultado?.Append(texto, inicio, tamanho);
                 }
 
-                resultado?.Append(c);
+                if (i < texto.Length) resultado?.Append(texto[i]);
+                inicio = i + 1;
             }
 
             return resultado?.ToString() ?? texto;
+        }
+
+        /// <summary>
+        /// Não separa um par de surrogates (emoji e outros caracteres fora do plano básico) nem uma marca combinante da letra
+        /// que ela acentua.
+        /// </summary>
+        private static bool PodeQuebrarAntes(char c) =>
+            !char.IsLowSurrogate(c) &&
+            CharUnicodeInfo.GetUnicodeCategory(c) is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
+                or UnicodeCategory.EnclosingMark);
+    }
+
+    /// <summary>
+    /// Mede a largura de um texto na Roboto embutida com as mesmas métricas que o MigraDoc usa para quebrar as linhas. Só é
+    /// chamado para palavras longas e campos de grade grandes, então o custo some no caso comum.
+    /// </summary>
+    internal static class MedidorTextoCapa
+    {
+        // O contexto de medida do PDFsharp não é seguro entre threads; cada thread (job de exportação, teste) tem o seu.
+        [ThreadStatic] private static XGraphics? _contexto;
+
+        public static double Largura(string texto, double tamanhoFonte, bool negrito)
+        {
+            if (texto.Length == 0) return 0;
+
+            ResolvedorFontesCapa.GarantirRegistro();
+            _contexto ??= XGraphics.CreateMeasureContext(new XSize(1000, 1000), XGraphicsUnit.Point, XPageDirection.Downwards);
+            var fonte = new XFont(ResolvedorFontesCapa.Familia, tamanhoFonte, negrito ? XFontStyleEx.Bold : XFontStyleEx.Regular);
+            return _contexto.MeasureString(texto, fonte).Width;
         }
     }
 }

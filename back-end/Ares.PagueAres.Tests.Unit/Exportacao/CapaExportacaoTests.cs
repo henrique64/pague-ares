@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Ares.PagueAres.Application.Exportacao;
 using Ares.PagueAres.Application.Exportacao.Capa;
 using Ares.PagueAres.Domain.Enums;
@@ -10,6 +11,7 @@ using MigraDoc.Rendering;
 using PdfSharp.Fonts;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
+using UglyToad.PdfPig.Content;
 
 namespace Ares.PagueAres.Tests.Unit.Exportacao
 {
@@ -114,26 +116,35 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         [Theory]
         [InlineData(0)]
         [InlineData(2)]
-        public void MontarSolicitacao_AutorizacaoQueNaoEPorAnexo_NaoTemTabelaDeAutorizacao(int tipoAutorizacao)
+        public void MontarSolicitacao_AutorizacaoQueNaoEPorAnexo_AnexoDeAutorizacaoEntraNosArquivosAnexados(int tipoAutorizacao)
         {
             var solicitacao = FonteExportacaoFalsa.Solicitacao(123) with { TipoAutorizacao = tipoAutorizacao };
-            var anexos = new[] { Anexo(11, 1, idTipoDocumento: 9, tipoDocumento: "Autorização", nome: "autorizacao.pdf") };
+            var anexos = new[]
+            {
+                Anexo(10, 1, nome: "nota.pdf"),
+                Anexo(11, 2, idTipoDocumento: 9, tipoDocumento: "Autorização", nome: "autorizacao.pdf")
+            };
 
             var modelo = CapaExportacao.MontarSolicitacao(solicitacao, anexos);
 
             Tabela(modelo, "Autorização anexada").Should().BeNull();
-            Tabela(modelo, "Arquivos anexados")!.Linhas.Should().BeEmpty("a autorização nunca entra na lista de arquivos anexados");
+            Tabela(modelo, "Arquivos anexados")!.Linhas.Should().BeEquivalentTo(new[]
+            {
+                new[] { "DOC 1", "Nota Fiscal", "nota.pdf" },
+                new[] { "DOC 2", "Autorização", "autorizacao.pdf" }
+            }, o => o.WithStrictOrdering(), "sem a tabela de autorização, o anexo de autorização não pode sumir da capa");
         }
 
         [Fact]
         public void MontarSolicitacao_NumeraOsDocumentosPeloIndiceEmOrdem_EIgnoraAnexoDeOutroTitulo()
         {
+            // Ids em ordem inversa aos índices (30→1, 20→2, 10→3) e entrada fora de ordem: só a ordenação pelo Indice dá a, b, c.
             var anexos = new[]
             {
-                Anexo(30, 3, nome: "c.pdf"),
-                Anexo(10, 1, nome: "a.pdf"),
+                Anexo(20, 2, nome: "b.pdf"),
+                Anexo(10, 3, nome: "c.pdf"),
                 Anexo(99, 1, nome: "de-outro-titulo.pdf", idTitulo: 124),
-                Anexo(20, 2, nome: "b.pdf")
+                Anexo(30, 1, nome: "a.pdf")
             };
 
             var modelo = CapaExportacao.MontarSolicitacao(FonteExportacaoFalsa.Solicitacao(123), anexos);
@@ -757,6 +768,122 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             }
 
             divididos.Should().BeEmpty();
+        }
+
+        // ---- Texto do PDF: nada vaza da célula, nada se perde, nada vira quadrado ----
+
+        /// <summary>
+        /// Letras visíveis de todas as páginas do PDF, na ordem do conteúdo, com a posição de cada uma (em pontos). Letra
+        /// desenhada fora da folha (o MigraDoc continua a desenhar uma linha de tabela mais alta que a página abaixo da borda
+        /// inferior) não aparece nem na tela nem na impressão, e por isso fica de fora.
+        /// </summary>
+        private static List<Letter> Letras(byte[] pdf)
+        {
+            using var documento = UglyToad.PdfPig.PdfDocument.Open(pdf);
+            return documento.GetPages()
+                .SelectMany(p => p.Letters.Where(l =>
+                    l.StartBaseLine.X >= 0 && l.EndBaseLine.X <= p.Width && l.StartBaseLine.Y >= 0 && l.StartBaseLine.Y <= p.Height))
+                .ToList();
+        }
+
+        /// <summary>
+        /// Texto do PDF sem espaços, quebras e os espaços de largura zero que o renderizador insere nas palavras longas: o que
+        /// importa é a sequência de letras desenhadas.
+        /// </summary>
+        private static string TextoExtraido(byte[] pdf) =>
+            Regex.Replace(string.Concat(Letras(pdf).Select(l => l.Value)), @"[\s\u200B]", "");
+
+        private static double Pontos(double milimetros) => milimetros * 72 / 25.4;
+
+        /// <summary>
+        /// Cada cenário põe uma palavra de 60 letras W (a letra mais larga da Roboto, sem espaço) numa célula estreita e devolve
+        /// o PDF e as bordas esquerda e direita da célula, em milímetros. A página A4 tem margem de 15 mm e largura útil de
+        /// 180 mm; a grade divide a largura útil em colunas iguais e a tabela de anexos, pelos pesos 1, 2,2 e 6.
+        /// </summary>
+        private static (byte[] Pdf, double EsquerdaMm, double DireitaMm) CenarioPalavraLonga(string cenario)
+        {
+            var palavra = new string('W', 60);
+            return cenario switch
+            {
+                // "Parceiro" ocupa a linha inteira; depois vêm Código do parceiro, CNPJ/CPF e Banco (terceira de 5 colunas de 36 mm).
+                "banco-grade-5" => (CapaExportacao.GerarSolicitacao(FonteExportacaoFalsa.Solicitacao(123) with { Banco = palavra }, [], Rodape),
+                    15 + 2 * 36, 15 + 3 * 36),
+                // Código, Valor, Vencimento, Data de emissão, Solicitante e Área (segunda de 4 colunas de 45 mm, na segunda linha).
+                "area-grade-4" => (CapaExportacao.GerarSolicitacao(FonteExportacaoFalsa.Solicitacao(123) with { Departamento = palavra }, [], Rodape),
+                    15 + 45, 15 + 90),
+                // Coluna "Documento" da tabela de anexos (peso 2,2 de 9,2: cerca de 43 mm).
+                "documento-tabela" => (CapaExportacao.GerarSolicitacao(FonteExportacaoFalsa.Solicitacao(123), [Anexo(10, 1, tipoDocumento: palavra)], Rodape),
+                    15 + 180 * 1 / 9.2, 15 + 180 * 3.2 / 9.2),
+                // Código, Funcionário, CPF, Local e Departamento (segunda de 3 colunas de 60 mm, na segunda linha).
+                "departamento-rddv-grade-3" => (CapaExportacao.GerarRddv(FonteExportacaoFalsa.Rddv(45) with { Departamento = palavra }, [], Rodape),
+                    15 + 60, 15 + 120),
+                _ => throw new ArgumentOutOfRangeException(nameof(cenario), cenario, null)
+            };
+        }
+
+        [Theory]
+        [InlineData("banco-grade-5")]
+        [InlineData("area-grade-4")]
+        [InlineData("documento-tabela")]
+        [InlineData("departamento-rddv-grade-3")]
+        public void Renderizar_PalavraLongaSemEspacoEmColunaEstreita_FicaDentroDaCelula(string cenario)
+        {
+            var (pdf, esquerdaMm, direitaMm) = CenarioPalavraLonga(cenario);
+            const double tolerancia = 0.5;
+            // O MigraDoc desloca a tabela para a esquerda pelo recuo interno da célula (3 pt), para o texto alinhar com a
+            // margem: o texto começa em esquerdaMm e a borda direita da célula fica 3 pt antes de direitaMm.
+            var esquerda = Pontos(esquerdaMm) - tolerancia;
+            var direita = Pontos(direitaMm) - 3 + tolerancia;
+
+            var letras = Letras(pdf).Where(l => l.Value == "W").ToList();
+
+            letras.Should().HaveCount(60, "a palavra inteira tem de ser desenhada, e nenhum outro texto da capa tem W");
+            var foraDaCelula = letras
+                .Where(l => l.StartBaseLine.X < esquerda || l.EndBaseLine.X > direita)
+                .Select(l => $"x={l.StartBaseLine.X:0.0}..{l.EndBaseLine.X:0.0} pt")
+                .ToList();
+            foraDaCelula.Should().BeEmpty(
+                $"o texto da célula vai de {esquerda:0.0} a {direita:0.0} pt e não pode invadir a célula vizinha");
+        }
+
+        [Theory]
+        [InlineData(" ")]
+        [InlineData("\n")]
+        public void GerarRddv_LocalDaViagemMaisAltoQueUmaPagina_NenhumTrechoSePerde(string separador)
+        {
+            // 500 marcadores: 3.500 caracteres em texto corrido ou 500 linhas, mais do que uma célula de grade comporta numa página.
+            const int quantidade = 500;
+            var rddv = FonteExportacaoFalsa.Rddv(45) with { LocalViagem = string.Join(separador, Enumerable.Repeat("LOCALX", quantidade)) };
+
+            var pdf = CapaExportacao.GerarRddv(rddv, [], Rodape);
+
+            Regex.Matches(TextoExtraido(pdf), "LOCALX").Count.Should().Be(quantidade,
+                "uma linha de tabela do MigraDoc não quebra de página: o campo não pode ficar cortado no fim da página");
+        }
+
+        [Fact]
+        public void Renderizar_TextoEmPolonesTurcoGregoECirilico_SaiIgualNoTextoDoPdf()
+        {
+            // O código do cabeçalho sai em negrito (Roboto 700) e o parágrafo em regular: as duas faces precisam dos glifos.
+            const string texto = "Łódź Şişecam Ελληνικά Кириллица";
+            var modelo = new ModeloCapa(CapaExportacao.TituloSolicitacao, texto, [new ParagrafoCapa(texto)]);
+
+            var pdf = CapaExportacao.Renderizar(modelo, Rodape);
+
+            Regex.Matches(TextoExtraido(pdf), Regex.Escape(texto.Replace(" ", ""))).Count.Should().Be(2,
+                "as letras fora do subconjunto latino (Ł, ź, Ş, ş, grego, cirílico) não podem virar quadrados nem sumir");
+        }
+
+        [Fact]
+        public void PdfSharp_VersaoDoPacote_EAUltimaComLicencaMit()
+        {
+            var pdfSharp = typeof(PdfSharp.Pdf.PdfDocument).Assembly.GetName();
+            var migraDoc = typeof(Document).Assembly.GetName();
+
+            const string motivo = "o PDFsharp/MigraDoc está fixo em 6.2.4, a última versão com licença MIT: a 6.5.0 passou a AGPL-3.0, " +
+                "que obrigaria a publicar o código do sistema; não atualize sem rever a licença";
+            pdfSharp.Version.Should().Be(new Version(6, 2, 4, 0), motivo);
+            migraDoc.Version.Should().Be(new Version(6, 2, 4, 0), motivo);
         }
 
         [Fact]

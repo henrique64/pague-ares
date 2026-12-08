@@ -64,7 +64,8 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
         /// Monta a capa da Solicitação, espelhando o relatório imprimível da tela
         /// (<c>payment-report.component.html</c>). <paramref name="anexos"/> são os metadados dos anexos do título; anexos de
         /// outro título são ignorados. Os anexos saem na ordem de <c>Indice</c> (depois do id), numerados pelo <c>Indice</c>,
-        /// como na tela.
+        /// como na tela. A autorização anexada (tipo 9) tem tabela própria só com <c>TipoAutorizacao = 1</c>; nos demais
+        /// casos, fica com os outros arquivos anexados.
         /// </summary>
         /// <remarks>
         /// Divergências em relação ao relatório da tela:
@@ -91,8 +92,12 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
         /// de solicitação, parcelamento e forma de pagamento.</item>
         /// <item>Rótulos por extenso: "Código", "Quantidade de parcelas", "Código do parceiro", "CNPJ/CPF" e "Conta", onde a
         /// tela usa "Cod Sistema", "QT Parc.", "Cod Parceiro", "CNPJ" e "Conta Corrente".</item>
-        /// <item>A tabela "Autorização anexada" só existe com <c>TipoAutorizacao = 1</c>; a tela esconde só o título dela e
-        /// deixa o cabeçalho da tabela vazio nos demais casos.</item>
+        /// <item>A tabela "Autorização anexada" só existe com <c>TipoAutorizacao = 1</c>. Com outro <c>TipoAutorizacao</c>, os
+        /// anexos do tipo 9 (Autorização) entram em "Arquivos anexados", numerados como os demais (<c>DOC n</c>), para não
+        /// sumirem da capa; a tela esconde só o título da tabela de autorização e continua listando esses anexos nela, sem
+        /// título, como <c>AUT n</c>.</item>
+        /// <item>Texto em alfabeto que a Roboto não cobre (chinês, japonês, coreano e outros fora dos alfabetos latino,
+        /// grego e cirílico) e emoji saem como quadrados: a fonte embutida é a Roboto completa, sem fonte de reserva.</item>
         /// </list>
         /// </remarks>
         public static ModeloCapa MontarSolicitacao(SolicitacaoExportacao solicitacao, IReadOnlyList<AnexoExportacao> anexos)
@@ -144,10 +149,13 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
                 .ThenBy(a => a.IdAnexo)
                 .ToList();
 
+            // A autorização (tipo 9) só sai à parte quando há a tabela "Autorização anexada"; sem ela, entra na lista dos
+            // arquivos anexados, para que nenhum anexo do título suma da capa.
+            var autorizacaoAParte = s.TipoAutorizacao == TipoAutorizacaoPorAnexo;
             blocos.Add(TabelaAnexos("Arquivos anexados", "DOC",
-                doTitulo.Where(a => a.IdTipoDocumento != IdTipoDocumentoAutorizacao), "Nenhum arquivo anexado."));
+                doTitulo.Where(a => !autorizacaoAParte || a.IdTipoDocumento != IdTipoDocumentoAutorizacao), "Nenhum arquivo anexado."));
 
-            if (s.TipoAutorizacao == TipoAutorizacaoPorAnexo)
+            if (autorizacaoAParte)
             {
                 blocos.Add(TabelaAnexos("Autorização anexada", "AUT",
                     doTitulo.Where(a => a.IdTipoDocumento == IdTipoDocumentoAutorizacao), "Nenhuma autorização anexada."));
@@ -210,6 +218,8 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
         /// <item>"Data do Relatório" (hora em que a tela foi aberta) não existe: o rodapé de cada página traz o número da
         /// exportação e a data e a hora em que o pacote foi gerado.</item>
         /// <item>Notas do rodapé: as seis notas fixas da tela, uma por parágrafo, sob o título "Notas:".</item>
+        /// <item>Texto em alfabeto que a Roboto não cobre (chinês, japonês, coreano e outros fora dos alfabetos latino,
+        /// grego e cirílico) e emoji saem como quadrados: a fonte embutida é a Roboto completa, sem fonte de reserva.</item>
         /// </list>
         /// </remarks>
         public static ModeloCapa MontarRddv(RddvExportacao rddv, IReadOnlyList<DespesaRddvExportacao> despesas)

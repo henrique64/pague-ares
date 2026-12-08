@@ -11,6 +11,11 @@ namespace Ares.PagueAres.Application.Exportacao.Capa
     /// locais exercitem o mesmo caminho do contêiner.
     /// </para>
     /// </summary>
+    /// <remarks>
+    /// A Roboto embutida é a completa (release oficial 2.138, veja <c>Recursos/LICENCAS.md</c>), e não o subconjunto latino
+    /// do front-end: cobre os alfabetos latino (inclusive <c>Ł</c>, <c>ź</c>, <c>Ş</c>), grego e cirílico. Não há fonte de
+    /// reserva: chinês, japonês, coreano, outros alfabetos fora desses e emoji saem como quadrados.
+    /// </remarks>
     public sealed class ResolvedorFontesCapa : IFontResolver
     {
         /// <summary>Nome da família que o renderizador pede; qualquer outro nome dá o mesmo resultado.</summary>
