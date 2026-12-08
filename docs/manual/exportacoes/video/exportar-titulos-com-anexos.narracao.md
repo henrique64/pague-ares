@@ -35,9 +35,9 @@ O período limita a exportação. Em **Período da solicitação (RDDV: cadastro
 
 ## p06 — Os anexos
 
-> O cursor passa pelos campos de status e para na caixa Incluir anexos, que está marcada.
+> O cursor passa pelos campos de status e para na caixa Incluir anexos, que está marcada; em seguida, aponta para a dica logo abaixo da caixa.
 
-Os demais filtros são opcionais. A caixa **Incluir anexos** vem marcada. Com ela marcada, o pacote leva os arquivos anexados a cada título.
+Os demais filtros são opcionais. A caixa **Incluir anexos** vem marcada. Com ela marcada, cada título ganha uma pasta no pacote, com a capa em PDF e os arquivos anexados a ele. A dica logo abaixo da caixa diz isso.
 
 ## p07 — Gerar a exportação
 
@@ -65,15 +65,15 @@ O botão **Baixar** gera um link de uso único, que vale por 120 segundos. O nav
 
 ## p11 — Extrair o pacote
 
-> Cena do pacote já extraído numa pasta do computador: os quatro arquivos da raiz e as pastas de alguns títulos. O capturador escolhe como mostrar essa pasta dentro do navegador.
+> Cena do pacote já extraído numa pasta do computador: os quatro arquivos da raiz e as pastas de alguns títulos, uma delas aberta para mostrar a capa em PDF como primeira entrada, antes dos anexos. O capturador escolhe como mostrar essa pasta dentro do navegador.
 
-Antes de abrir o Excel, o ZIP precisa ser extraído por inteiro numa pasta do computador. Os links da planilha só funcionam depois da extração. Na raiz ficam a planilha, dois índices e um arquivo de instruções, o LEIA-ME. Cada título com anexos ganha uma pasta com o seu código.
+Antes de abrir o Excel, o ZIP precisa ser extraído por inteiro numa pasta do computador. Os links da planilha só funcionam depois da extração. Na raiz ficam a planilha, dois índices e um arquivo de instruções, o LEIA-ME. Cada título ganha uma pasta com o seu código. A primeira entrada da pasta é a capa em PDF, com os dados da solicitação ou do RDDV, e depois vêm os anexos. A capa não conta como anexo.
 
 ## p12 — A planilha
 
 > Prévia da planilha de títulos com as quatro abas; o cursor passa pelas abas e para na coluna de links da aba Anexos.
 
-A planilha tem quatro abas: **Solicitações**, **RDDVs**, **Despesas dos RDDVs** e **Anexos**. Na aba **Solicitações**, a coluna **Código** é um link para a pasta do título. Na aba **Anexos**, cada arquivo tem o seu link e o seu código de conferência.
+A planilha tem quatro abas: **Solicitações**, **RDDVs**, **Despesas dos RDDVs** e **Anexos**. Na aba **Solicitações**, a coluna **Código** é um link para a pasta do título, onde está a capa. Na aba **Anexos**, cada arquivo tem o seu link e o seu código de conferência.
 
 ## p13 — Encerramento
 

@@ -22,7 +22,16 @@
   <p>Com o tipo <span class="tela">Ambos (Solicitações e RDDVs)</span>, preencher um campo que só existe em solicitações tira os RDDVs do pacote, e preencher <span class="tela">Tipo de relatório (só RDDV)</span> tira as solicitações. O mesmo vale para um <span class="tela">Código</span> com prefixo. O aviso só informa e não impede a exportação. Ver <a href="#gerar-exportacao--avisos-do-tipo-ambos">Avisos do tipo Ambos</a>.</p>
 
   <h3>O que muda ao desmarcar Incluir anexos?</h3>
-  <p>O pacote sai sem pastas de títulos. A planilha e o <code>LEIA-ME.txt</code> continuam no pacote, e a aba <span class="tela">Anexos</span> e o <code>indice.csv</code> ficam só com o cabeçalho, e o <code>indice.json</code> traz a lista de arquivos vazia.</p>
+  <p>O pacote sai sem pastas de títulos e, portanto, sem capas em PDF. A planilha e o <code>LEIA-ME.txt</code> continuam no pacote, e a aba <span class="tela">Anexos</span> e o <code>indice.csv</code> ficam só com o cabeçalho, e o <code>indice.json</code> traz a lista de arquivos vazia e o campo <code>capa</code> nulo em cada título.</p>
+
+  <h3>O que é a capa em PDF de cada título?</h3>
+  <p>É o arquivo <code>00-CAPA-</code> seguido do código do título e de <code>.pdf</code>, a primeira entrada da pasta do título, que só existe com <span class="tela">Incluir anexos</span> marcada. Espelha o relatório imprimível da tela, com a seção <span class="tela">Centro de custo, projeto e PCA</span>, e não é anexo: fica fora do <code>indice.csv</code>, da aba <span class="tela">Anexos</span> e dos totais. Ver <a href="#o-que-vem-no-pacote--a-capa-em-pdf-de-cada-titulo">O que vem no pacote</a>.</p>
+
+  <h3>Título sem anexo ganha pasta?</h3>
+  <p>Ganha, com <span class="tela">Incluir anexos</span> marcada. A pasta traz só a capa, que nesse caso mostra <span class="tela">Nenhum arquivo anexado.</span> na tabela <span class="tela">Arquivos anexados</span>, no caso da solicitação.</p>
+
+  <h3>As capas aumentam o pacote?</h3>
+  <p>Aumentam. Cada capa tem cerca de 30 KB, e as capas de um pacote de 500 títulos somam cerca de 13 MB. O acréscimo conta no espaço em disco do servidor, e não no limite de tamanho dos anexos. Ver <a href="#cuidados-e-limites--limites-de-uso">Cuidados e limites</a>.</p>
 
   <h3>Por que um título esperado não entrou no pacote?</h3>
   <p>Só entram títulos que já foram aprovados pelo Gestor, que não são rascunho e que não foram cancelados. Depois disso, os filtros do formulário restringem o resultado. Conferir, em especial, os períodos e os status escolhidos.</p>

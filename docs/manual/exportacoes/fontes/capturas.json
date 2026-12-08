@@ -128,7 +128,7 @@
   },
   {
     "id": "pacote-arvore-extraida",
-    "legenda": "Prévia da pasta do ZIP extraído: na raiz ficam titulos.xlsx, indice.csv, indice.json e LEIA-ME.txt, e cada título com anexos tem a sua pasta SOL-… ou RDDV-…; um nome de anexo repetido ganha (2).",
+    "legenda": "Prévia da pasta do ZIP extraído: na raiz ficam titulos.xlsx, indice.csv, indice.json e LEIA-ME.txt, e as pastas SOL-… e RDDV-… dos títulos mostram os anexos; um nome de anexo repetido ganha (2).",
     "grupo": "g2",
     "tela": "pacote-estrutura"
   },

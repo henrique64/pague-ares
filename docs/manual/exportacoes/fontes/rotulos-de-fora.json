@@ -43,5 +43,10 @@
   "Chave de visualização inválida para esta solicitação.": "back-end/Ares.PagueAres.API/Controllers/ExportController.cs",
   "Chave de visualização não informada.": "back-end/Ares.PagueAres.API/Controllers/ExportController.cs",
   "SOL-000123": "back-end/Ares.PagueAres.Domain/Exportacao/CodigoTitulo.cs",
-  "RDDV-000045": "back-end/Ares.PagueAres.Domain/Exportacao/CodigoTitulo.cs"
+  "RDDV-000045": "back-end/Ares.PagueAres.Domain/Exportacao/CodigoTitulo.cs",
+  "Centro de custo, projeto e PCA": "back-end/Ares.PagueAres.Application/Exportacao/Capa/CapaExportacao.cs",
+  "Arquivos anexados": "back-end/Ares.PagueAres.Application/Exportacao/Capa/CapaExportacao.cs",
+  "Nenhum arquivo anexado.": "back-end/Ares.PagueAres.Application/Exportacao/Capa/CapaExportacao.cs",
+  "Situação da aprovação": "back-end/Ares.PagueAres.Application/Exportacao/Capa/CapaExportacao.cs",
+  "Resumo": "back-end/Ares.PagueAres.Application/Exportacao/Capa/CapaExportacao.cs"
 }
