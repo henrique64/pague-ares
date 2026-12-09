@@ -8,7 +8,7 @@
   },
   {
     "id": "exportacoes-formulario-padrao",
-    "legenda": "Formulário de exportação como aparece ao abrir a tela: tipo Ambos, campo Código com a dica de formato (Ex.: 123, SOL-000123 ou RDDV-000045), filtros em Todos e a caixa Incluir anexos marcada, com o aviso fixo no topo.",
+    "legenda": "Formulário de exportação como aparece ao abrir a tela: tipo Ambos, campo Código com a dica de formato (Ex.: 123, SOL-000123 ou RDDV-000045), filtros em Todos e a caixa Incluir anexos marcada, com a dica sob ela (cada título ganha uma pasta com a capa em PDF e os anexos), e o aviso fixo no topo.",
     "grupo": "g1",
     "tela": "exportacoes"
   },
@@ -83,7 +83,7 @@
   },
   {
     "id": "exportacoes-seletor-de-periodo",
-    "legenda": "Calendário aberto pelo ícone do campo Período de vencimento, com o mês de dezembro de 2026 e o dia 1º circulado.",
+    "legenda": "Calendário aberto pelo ícone do campo Período de vencimento, com o mês de dezembro de 2026 e o dia de hoje circulado.",
     "grupo": "g1",
     "tela": "exportacoes"
   },
@@ -129,6 +129,20 @@
   {
     "id": "pacote-arvore-extraida",
     "legenda": "Prévia da pasta do ZIP extraído: na raiz ficam titulos.xlsx, indice.csv, indice.json e LEIA-ME.txt, e as pastas SOL-… e RDDV-… dos títulos mostram os anexos; um nome de anexo repetido ganha (2).",
+    "grupo": "g2",
+    "tela": "pacote-estrutura"
+  },
+  {
+    "id": "pacote-capa-pdf",
+    "legenda": "Primeira página da capa em PDF de uma solicitação, 00-CAPA-SOL-001127.pdf: título e código no alto, a seção Centro de custo, projeto e PCA cercada por um contorno laranja colocado só na foto (não faz parte do PDF) e, no rodapé, o número da exportação e a data e a hora de geração.",
+    "observacao": "Realce na seção Centro de custo, projeto e PCA; PDF do pacote gerado pela API local, rasterizado com poppler.",
+    "grupo": "g2",
+    "tela": "pacote-estrutura"
+  },
+  {
+    "id": "pacote-capa-rddv",
+    "legenda": "Primeira página da capa em PDF de um RDDV, 00-CAPA-RDDV-000785.pdf: relatório com funcionário, local e período da viagem, a seção Centro de custo, projeto e PCA cercada por um contorno laranja colocado só na foto (não faz parte do PDF), as tabelas Despesas e Resumo; o rodapé indica página 1 de 2.",
+    "observacao": "Realce na seção Centro de custo, projeto e PCA; a capa de RDDV tem duas páginas, a foto mostra a primeira.",
     "grupo": "g2",
     "tela": "pacote-estrutura"
   },
