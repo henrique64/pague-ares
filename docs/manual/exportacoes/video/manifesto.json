@@ -3,25 +3,25 @@
     "tarefa": "exportar-titulos-com-anexos",
     "titulo": "Exportar títulos com anexos",
     "spec": "e2e-docs/e2e/manual/video/exportar-titulos-com-anexos.video.spec.ts",
-    "spec_sha256": "2179cc9050c1933acb282cf1d1b4e0f78c12307ba8edcc24371a21f4b11f46c7",
+    "spec_sha256": "bb5b756308fa02b6c5435665b242b8b54b404d1fa89d5d38518c72a1441e6544",
     "roteiro": "docs/manual/exportacoes/video/exportar-titulos-com-anexos.narracao.md",
-    "roteiro_sha256": "1d0f8521ba69cc73aeeed1191a100f26a65bfaff9d4e6553e52e456f84e1717f",
+    "roteiro_sha256": "a6acfb9acc216df083a1d3cf1128f1070da5850fdbd24743b39a4ac0de079452",
     "provedor": "azure",
     "voz": "pt-BR-AntonioNeural",
     "estilo": "",
     "velocidade": "-8%",
-    "caracteres": 2442,
-    "gerado_em": "2026-12-01T18:17:04-03:00",
+    "caracteres": 2662,
+    "gerado_em": "2026-12-09T12:50:37-03:00",
     "telas": {
-      "front-end/src/app/exportacoes/exportacoes.component.html": "b974a342a5520e8bc6303a854178f925ae6ac3ab7f0214b1fb9942d0e1e163ea",
+      "front-end/src/app/exportacoes/exportacoes.component.html": "fbfa5154a4c0df598766b94a0c50083e04cce051b1f89f24563cff94498fd8d3",
       "front-end/src/app/components/sidebar/sidebar.component.ts": "8c18f8d3f6d124ff8946d3a2e8b6837e087152a65e1880ea794408b0e52a8013",
-      "back-end/Ares.PagueAres.Application/Exportacao/PlanilhaExportacao.cs": "4552f096effb4c496d555cf4065d388a4d923293d971d9ade461a86170d5a9b7"
+      "back-end/Ares.PagueAres.Application/Exportacao/PlanilhaExportacao.cs": "e8bb114b23b08a6c0e3dce72ba177f479f737e66d4ebb4982d6be54b086b02ed"
     },
     "mp4": {
       "arquivo": "exportar-titulos-com-anexos.mp4",
-      "bytes": 8572631,
-      "sha256": "dbc9891d5156fc6869eb56401c859fbd4771378e78216e446a78d416f381a815",
-      "duracao_s": 213.333,
+      "bytes": 9397996,
+      "sha256": "c0b44fdafbdf16ccc901302d94402e957a03eaf3de3a33a9f2277ec22dfaed6c",
+      "duracao_s": 226.466,
       "largura": 1280,
       "altura": 720,
       "video": "h264",
@@ -31,79 +31,79 @@
       {
         "id": "p01",
         "inicio_s": 0,
-        "fim_s": 8.573,
+        "fim_s": 8.561,
         "audio_s": 7.848
       },
       {
         "id": "p02",
-        "inicio_s": 8.573,
-        "fim_s": 18.769,
+        "inicio_s": 8.561,
+        "fim_s": 18.759,
         "audio_s": 9.48
       },
       {
         "id": "p03",
-        "inicio_s": 18.769,
-        "fim_s": 35.811,
+        "inicio_s": 18.759,
+        "fim_s": 35.792,
         "audio_s": 16.32
       },
       {
         "id": "p04",
-        "inicio_s": 35.811,
-        "fim_s": 56.905,
+        "inicio_s": 35.792,
+        "fim_s": 56.887,
         "audio_s": 20.376
       },
       {
         "id": "p05",
-        "inicio_s": 56.905,
-        "fim_s": 75.166,
+        "inicio_s": 56.887,
+        "fim_s": 75.152,
         "audio_s": 17.544
       },
       {
         "id": "p06",
-        "inicio_s": 75.166,
-        "fim_s": 87.764,
-        "audio_s": 11.88
+        "inicio_s": 75.152,
+        "fim_s": 93.862,
+        "audio_s": 18
       },
       {
         "id": "p07",
-        "inicio_s": 87.764,
-        "fim_s": 98.735,
+        "inicio_s": 93.862,
+        "fim_s": 104.833,
         "audio_s": 10.248
       },
       {
         "id": "p08",
-        "inicio_s": 98.735,
-        "fim_s": 115.2,
+        "inicio_s": 104.833,
+        "fim_s": 121.286,
         "audio_s": 15.744
       },
       {
         "id": "p09",
-        "inicio_s": 115.2,
-        "fim_s": 137.287,
+        "inicio_s": 121.286,
+        "fim_s": 138.091,
         "audio_s": 16.08
       },
       {
         "id": "p10",
-        "inicio_s": 137.287,
-        "fim_s": 152.774,
+        "inicio_s": 138.091,
+        "fim_s": 153.564,
         "audio_s": 14.76
       },
       {
         "id": "p11",
-        "inicio_s": 152.774,
-        "fim_s": 175.033,
-        "audio_s": 21.552
+        "inicio_s": 153.564,
+        "fim_s": 186.962,
+        "audio_s": 32.688
       },
       {
         "id": "p12",
-        "inicio_s": 175.033,
-        "fim_s": 195.159,
-        "audio_s": 19.416
+        "inicio_s": 186.962,
+        "fim_s": 208.295,
+        "audio_s": 20.616
       },
       {
         "id": "p13",
-        "inicio_s": 195.159,
-        "fim_s": 213.333,
+        "inicio_s": 208.295,
+        "fim_s": 226.466,
         "audio_s": 17.448
       }
     ]
