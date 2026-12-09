@@ -12,7 +12,7 @@ body{padding:20px}
 .linha .g{flex:none;width:52px;padding-right:12px;text-align:right;color:#8a8f98;user-select:none}
 .linha .c{padding-left:16px}</style></head><body>
 <div class="janela" id="janela"><div class="titulo"><b>LEIA-ME.txt</b></div><div class="texto"><div class="linha mono"><span class="c">PagueAres - Exportação de títulos com anexos</span></div>
-<div class="linha mono"><span class="c">Exportação nº 121, gerada em 01/12/2026 18:10 (horário de Brasília, UTC-03:00).</span></div>
+<div class="linha mono"><span class="c">Exportação nº 123, gerada em 09/12/2026 12:18 (horário de Brasília, UTC-03:00).</span></div>
 <div class="linha mono"><span class="c"></span></div>
 <div class="linha mono"><span class="c">IMPORTANTE: extraia o arquivo ZIP inteiro para uma pasta antes de abrir o Excel. Os links da</span></div>
 <div class="linha mono"><span class="c">planilha apontam para as pastas e os anexos extraídos e só funcionam depois da extração.</span></div>
@@ -21,8 +21,11 @@ body{padding:20px}
 <div class="linha mono"><span class="c">- titulos.xlsx: planilha com as abas Solicitações, RDDVs, Despesas dos RDDVs e Anexos.</span></div>
 <div class="linha mono"><span class="c">- indice.csv: lista dos anexos (separada por ponto e vírgula), com o tamanho e o SHA-256 de cada arquivo.</span></div>
 <div class="linha mono"><span class="c">- indice.json: o mesmo índice em JSON, com os filtros usados, os totais e todos os títulos exportados.</span></div>
-<div class="linha mono"><span class="c">- Pastas SOL-xxxxxx (solicitações) e RDDV-xxxxxx (RDDVs): uma pasta por título com anexos; o nome de</span></div>
-<div class="linha mono"><span class="c">  cada anexo começa pelo tipo de documento.</span></div>
+<div class="linha mono"><span class="c">- Pastas SOL-xxxxxx (solicitações) e RDDV-xxxxxx (RDDVs): com a opção &quot;Incluir anexos&quot; marcada, uma pasta</span></div>
+<div class="linha mono"><span class="c">  por título, com a capa e os anexos dele; o nome de cada anexo começa pelo tipo de documento.</span></div>
+<div class="linha mono"><span class="c">- 00-CAPA-&lt;código&gt;.pdf, o primeiro arquivo de cada pasta: a capa do título, com a tela da solicitação ou do</span></div>
+<div class="linha mono"><span class="c">  RDDV (inclusive centro de custo, projeto e PCA). A capa não conta como anexo: não entra no indice.csv, na</span></div>
+<div class="linha mono"><span class="c">  aba Anexos da planilha nem nos totais. O indice.json a lista em titulos[].capa, com o tamanho e o SHA-256.</span></div>
 <div class="linha mono"><span class="c">- LEIA-ME.txt: este arquivo.</span></div>
 <div class="linha mono"><span class="c"></span></div>
 <div class="linha mono"><span class="c">Para conferir a integridade de um anexo, compare o SHA-256 do índice com o do arquivo</span></div>

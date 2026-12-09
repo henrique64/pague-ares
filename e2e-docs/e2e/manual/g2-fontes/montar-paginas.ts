@@ -198,8 +198,20 @@ writeFileSync(join(pastaSaida, "leia-me.html"), paginaDeTexto("LEIA-ME.txt", lin
   const iTitulos = json.findIndex((l) => l.startsWith('  "titulos"'));
   const iArquivos = json.findIndex((l) => l.startsWith('  "arquivos"'));
   if (iTitulos < 0 || iArquivos < 0) throw new Error("indice.json sem as seções titulos e arquivos");
-  // Começo do arquivo: versão, exportação, filtros, totais e as primeiras linhas de titulos.
-  const fimInicio = iTitulos + 1 + 2 * 7;
+  // Começo do arquivo: versão, exportação, filtros, totais e os dois primeiros títulos. Na versão 3 cada título traz o
+  // campo `capa` (objeto com arquivo, caminhoRelativo, tamanhoBytes e sha256): 13 linhas por título, da chave de abertura
+  // `{` à `},` do fim; na versão 2 eram 7. O objeto de cada título é medido no arquivo, não suposto.
+  const versao = Number(/"versao":\s*(\d+)/.exec(json.join("\n"))?.[1]);
+  if (versao !== 3) throw new Error(`indice.json deveria ser da versão 3 (é ${versao}): gere o pacote com a API desta versão`);
+  const iFimDoSegundoTitulo = (() => {
+    let achados = 0;
+    for (let i = iTitulos + 1; i < iArquivos; i++) {
+      if (/^ {4}\},?$/.test(json[i]) && ++achados === 2) return i;
+    }
+    throw new Error("indice.json sem dois títulos na seção titulos");
+  })();
+  if (!json.slice(iTitulos, iFimDoSegundoTitulo + 1).some((l) => l.includes('"capa": {'))) throw new Error("os títulos do indice.json não têm o campo capa");
+  const fimInicio = iFimDoSegundoTitulo + 1;
   writeFileSync(join(pastaSaida, "indice-json-inicio.html"), paginaDeTexto("indice.json", json.slice(0, fimInicio), 1, 13));
   // Seção arquivos: o cabeçalho da seção e os três primeiros anexos.
   const fimArquivos = iArquivos + 1 + 3 * 10;

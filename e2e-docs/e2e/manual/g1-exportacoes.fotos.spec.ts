@@ -127,6 +127,22 @@ async function noTopo(page: Page): Promise<void> {
   });
 }
 
+/**
+ * Rola o painel o mínimo para a dica sob "Incluir anexos" aparecer inteira no pé da janela, sem perder o aviso fixo do topo
+ * do formulário (sem isto a segunda linha da dica sai cortada nas fotos do formulário).
+ */
+async function mostrarDicaDosAnexos(page: Page): Promise<void> {
+  const dica = page.locator("#dicaIncluirAnexos");
+  await expect(dica).toHaveText("Cada título ganha uma pasta com a capa em PDF (com centro de custo, projeto e PCA) e os anexos.");
+  await page.locator(".main-panel").evaluate((painel) => {
+    const el = document.getElementById("dicaIncluirAnexos") as HTMLElement;
+    const excesso = el.getBoundingClientRect().bottom + 24 - window.innerHeight;
+    painel.scrollTop = Math.max(0, painel.scrollTop + excesso);
+  });
+  await expect(dica).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Extraia o ZIP antes de abrir o Excel")).toBeInViewport();
+}
+
 /** Confere que a tela não mostra token, e-mail fora da semente nem termo proibido, e que a URL não leva token. */
 async function conferir(page: Page, id: string): Promise<void> {
   if (/token|chave=/i.test(page.url())) throw new Error(`${id}: a URL tem token`);
@@ -322,6 +338,7 @@ test("formulário: padrão, tipos, período e recusa sem títulos", async ({ pag
   await expect(page.locator("#incluirAnexos input")).toBeChecked();
   await expect(page.getByText("Extraia o ZIP antes de abrir o Excel")).toBeVisible();
   await noTopo(page);
+  await mostrarDicaDosAnexos(page);
   await tela(page, "exportacoes-formulario-padrao");
 
   // seletor de período aberto
@@ -344,6 +361,7 @@ test("formulário: padrão, tipos, período e recusa sem títulos", async ({ pag
   await expect(campo(page, "Forma de pagamento (só Solicitação)").locator("mat-select")).toHaveAttribute("aria-disabled", "true");
   await expect(campo(page, "Nº do documento (só Solicitação)").locator("input")).toBeDisabled();
   await expect(campo(page, "Tipo de relatório (só RDDV)").locator("mat-select")).toHaveAttribute("aria-disabled", "false");
+  await mostrarDicaDosAnexos(page);
   let apagar = await destacar(page, soSolicitacao);
   await tela(page, "exportacoes-tipo-rddv");
   await apagar();
@@ -354,6 +372,7 @@ test("formulário: padrão, tipos, período e recusa sem títulos", async ({ pag
   await escolher(page, "Status gestor", "Autorizado");
   await expect(campo(page, "Tipo de relatório (só RDDV)").locator("mat-select")).toHaveAttribute("aria-disabled", "true");
   await expect(campo(page, "Tipo de pagamento (só Solicitação)").locator("mat-select")).toHaveAttribute("aria-disabled", "false");
+  await mostrarDicaDosAnexos(page);
   apagar = await destacar(page, caixa(page, "Tipo de relatório (só RDDV)"));
   await tela(page, "exportacoes-formulario-preenchido");
   await apagar();
@@ -362,6 +381,7 @@ test("formulário: padrão, tipos, período e recusa sem títulos", async ({ pag
   await page.locator("#codigo").fill("999999");
   await page.locator("#btnGerar").click();
   await expect(aviso(page)).toContainText("Nenhum título encontrado com os filtros informados.");
+  await mostrarDicaDosAnexos(page);
   await tela(page, "exportacoes-aviso-sem-titulos");
   await page.getByRole("button", { name: "Limpar filtros" }).click();
   await expect(page.locator("#codigo")).toHaveValue("");
@@ -375,6 +395,7 @@ test("formulário: padrão, tipos, período e recusa sem títulos", async ({ pag
   await expect(campo(page, "Código").locator("mat-error")).toHaveText(mensagemDoCodigo);
   await expect(aviso(page)).toContainText(mensagemDoCodigo);
   await noTopo(page);
+  await mostrarDicaDosAnexos(page);
   await tela(page, "exportacoes-codigo-recusado");
   await page.getByRole("button", { name: "Limpar filtros" }).click();
   await expect(page.locator("#codigo")).toHaveValue("");
