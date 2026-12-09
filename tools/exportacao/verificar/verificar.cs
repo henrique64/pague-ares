@@ -1,7 +1,8 @@
 #:property PublishAot=false
 #:package ClosedXML@0.105.0
 
-// Verificador do pacote de exportação de títulos com anexos (contratos C1 a C4 do plano).
+// Verificador do pacote de exportação de títulos com anexos (contratos C1 a C4 do plano e, no indice.json
+// versão 3, a capa em PDF de cada título: titulos[].capa, contrato C-C do plano da capa).
 //
 // Uso:  dotnet run tools/exportacao/verificar/verificar.cs -- <zip> [--relatorio <json>] [--previa-html <html>]
 //       dotnet run tools/exportacao/verificar/verificar.cs -- --ajuda
@@ -38,7 +39,12 @@ for (int i = 0; i < args.Length; i++)
                   <zip>                  pacote a verificar
                   --relatorio <json>     grava o resultado (regras, falhas, avisos) em JSON
                   --previa-html <html>   grava uma prévia HTML: 10 primeiras linhas de cada aba e a árvore de pastas
+                                         (anexos e capas em PDF; a capa aparece marcada)
                   --ajuda                mostra este texto
+
+                Aceita o indice.json versão 3 (com a capa em PDF de cada título: titulos[].capa) e,
+                com aviso, a versão 2 (pacote gerado por versão anterior da API, sem capa). A capa
+                00-CAPA-<código>.pdf não é anexo: fica fora de "arquivos", do indice.csv e dos totais.
 
                 Saída: 0 aprovado; 1 reprovado (falhas listadas); 2 uso incorreto.
                 """);
@@ -103,18 +109,19 @@ sealed class Resultado
     [
         ("zip-legivel", "O arquivo é um ZIP legível"),
         ("raiz", "As quatro entradas da raiz existem (LEIA-ME.txt, titulos.xlsx, indice.csv, indice.json)"),
-        ("estrutura", "Toda entrada fora da raiz casa ^(SOL|RDDV)-\\d{6,}/[^/]+$"),
+        ("estrutura", "Toda entrada fora da raiz casa ^(SOL|RDDV)-\\d{6,}/[^/]+$ (anexo ou capa em PDF do título)"),
         ("nomes-seguros", "Nenhum nome tem .., \\, : ou caractere inválido no Windows, nem nome reservado ou fim com espaço/ponto"),
         ("nomes-unicos", "Sem entradas repetidas nem nomes repetidos (sem diferenciar caixa) na mesma pasta"),
-        ("indice-json", "indice.json tem o formato de C4 (UTF-8 sem BOM, camelCase, indentado)"),
+        ("indice-json", "indice.json tem o formato de C4 (versão 2 ou 3; UTF-8 sem BOM, camelCase, indentado; na versão 3, o campo capa em cada título e filtros.incluirAnexos booleano)"),
         ("indice-arquivos", "Cada item do índice tem entrada no ZIP com o mesmo tamanho e o mesmo SHA-256"),
-        ("indice-completo", "Cada entrada de anexo tem item no índice"),
-        ("indice-totais", "Totais e títulos do índice batem com os arquivos"),
+        ("indice-completo", "Cada entrada de pasta é um anexo indexado ou a capa declarada do título"),
+        ("indice-totais", "Totais e títulos do índice batem com os arquivos (a capa não conta como anexo; pasta existe sse há capa ou anexos)"),
+        ("capa", "Capa de cada título: nome 00-CAPA-<código>.pdf, entrada no ZIP com o tamanho e o SHA-256 do índice, começa com %PDF-, presente em todo título com incluirAnexos ou com anexos, e fora de arquivos e do indice.csv"),
         ("csv-json", "indice.csv (UTF-8 com BOM, separador ;) e indice.json têm o mesmo conteúdo na mesma ordem"),
         ("planilha-abas", "titulos.xlsx tem as quatro abas, nesta ordem e com estes nomes"),
         ("planilha-cabecalhos", "Os cabeçalhos de cada aba são os de C3"),
         ("planilha-tipos", "Colunas de data, data-hora, valor e inteiro têm células DateTime/Number; texto e sim/não são texto"),
-        ("planilha-hiperlinks", "Hiperlinks de Código e de Arquivo no pacote apontam para entradas existentes"),
+        ("planilha-hiperlinks", "Hiperlinks de Código e de Arquivo no pacote apontam para entradas existentes; título com pasta (capa ou anexos) tem hiperlink no código"),
         ("planilha-totais", "Linhas das abas batem com os totais do índice e entre si"),
         ("leia-me", "LEIA-ME.txt existe, é UTF-8 e descreve o pacote"),
     ];
@@ -199,7 +206,8 @@ enum Tipo { Texto, Inteiro, Data, DataHora, Valor, SimNao }
 sealed record Coluna(string Cabecalho, Tipo Tipo, string[]? Alternativas = null);
 
 sealed record ItemArquivo(string Titulo, string TipoTitulo, string TipoDocumento, string NomeOriginal, string Arquivo, string CaminhoRelativo, long TamanhoBytes, string Sha256);
-sealed record ItemTitulo(string Codigo, string Tipo, int Id, string? Pasta, int QuantidadeAnexos);
+sealed record ItemCapa(string Arquivo, string CaminhoRelativo, long TamanhoBytes, string Sha256);
+sealed record ItemTitulo(string Codigo, string Tipo, int Id, string? Pasta, int QuantidadeAnexos, ItemCapa? Capa);
 
 sealed class Verificador(Resultado res, string caminhoZip)
 {
@@ -265,6 +273,9 @@ sealed class Verificador(Resultado res, string caminhoZip)
     List<ItemArquivo> _arquivos = [];
     List<ItemTitulo> _titulos = [];
     JsonElement? _totais;
+    int _versao;                 // versão declarada em indice.json (0 se ilegível)
+    bool? _incluirAnexos;        // filtros.incluirAnexos, quando legível
+    HashSet<string> _caminhosCapa = new(StringComparer.Ordinal); // capas declaradas e nomes canônicos, para barrar a capa em arquivos e no CSV
     XLWorkbook? _pasta;
     MemoryStream? _planilhaBytes;
 
@@ -284,6 +295,7 @@ sealed class Verificador(Resultado res, string caminhoZip)
             VerificarNomes();
             VerificarIndiceJson();
             VerificarArquivosDoIndice();
+            VerificarCapas();
             VerificarEntradasSemItem();
             VerificarCsv();
             VerificarPlanilha();
@@ -419,14 +431,26 @@ sealed class Verificador(Resultado res, string caminhoZip)
             if (raiz.ValueKind != JsonValueKind.Object) { res.Falhar("indice-json", "A raiz de indice.json não é um objeto."); return; }
 
             // Versão 2 do contrato: tipo do título "Solicitação"/"RDDV" e geradoEm com o deslocamento do fuso da exportação.
-            if (!raiz.TryGetProperty("versao", out var versao) || versao.ValueKind != JsonValueKind.Number || versao.GetInt32() != 2)
-                res.Falhar("indice-json", "'versao' ausente ou diferente de 2.");
+            // Versão 3: acrescenta a capa em PDF de cada título (titulos[].capa) e a pasta para todo título com capa ou anexos.
+            // A 2 segue aceita, com aviso, para pacotes gerados antes da capa.
+            if (!raiz.TryGetProperty("versao", out var versao) || versao.ValueKind != JsonValueKind.Number || !versao.TryGetInt32(out _versao) || _versao is not (2 or 3))
+            {
+                _versao = 0;
+                res.Falhar("indice-json", "'versao' ausente ou diferente de 2 e 3.");
+            }
+            else if (_versao == 2)
+                res.Avisar("indice.json é da versão 2: o pacote foi gerado por uma versão anterior da API, sem a capa em PDF de cada título; as regras da capa não foram aplicadas.");
             if (!raiz.TryGetProperty("exportacaoId", out var expId) || expId.ValueKind != JsonValueKind.Number)
                 res.Falhar("indice-json", "'exportacaoId' ausente ou não numérico.");
             if (!raiz.TryGetProperty("geradoEm", out var gerado) || gerado.ValueKind != JsonValueKind.String || !DateTimeOffset.TryParse(gerado.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
                 res.Falhar("indice-json", "'geradoEm' ausente ou não é uma data ISO com fuso.");
             if (!raiz.TryGetProperty("filtros", out var filtros) || filtros.ValueKind != JsonValueKind.Object)
                 res.Falhar("indice-json", "'filtros' ausente ou não é objeto.");
+            else if (filtros.TryGetProperty("incluirAnexos", out var incluir) && incluir.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                _incluirAnexos = incluir.GetBoolean();
+            else if (_versao == 3)
+                // Na versão 3 o filtro decide se todo título tem capa; ilegível, a regra da capa ficaria sem base.
+                res.Falhar("indice-json", "'filtros.incluirAnexos' ausente ou não booleano (na versão 3 ele decide se todo título tem capa).");
 
             if (raiz.TryGetProperty("totais", out var totais) && totais.ValueKind == JsonValueKind.Object)
             {
@@ -451,7 +475,27 @@ sealed class Verificador(Resultado res, string caminhoZip)
                         res.Falhar("indice-json", $"titulos[{n - 1}] sem os campos codigo, tipo, id, pasta e quantidadeAnexos.");
                         continue;
                     }
-                    _titulos.Add(new ItemTitulo(codigo!, tipo!, id.GetInt32(), pasta.ValueKind == JsonValueKind.Null ? null : pasta.GetString(), qtd.GetInt32()));
+
+                    // Capa em PDF (versão 3): objeto { arquivo, caminhoRelativo, tamanhoBytes, sha256 } ou null. Na 3 o campo é obrigatório.
+                    ItemCapa? capaItem = null;
+                    if (t.TryGetProperty("capa", out var capa))
+                    {
+                        if (capa.ValueKind == JsonValueKind.Object)
+                        {
+                            if (TryStr(capa, "arquivo", out var capArq) && TryStr(capa, "caminhoRelativo", out var capCam) &&
+                                capa.TryGetProperty("tamanhoBytes", out var capTam) && capTam.ValueKind == JsonValueKind.Number && capTam.TryGetInt64(out var capBytes) &&
+                                TryStr(capa, "sha256", out var capSha))
+                                capaItem = new ItemCapa(capArq!, capCam!, capBytes, capSha!);
+                            else
+                                res.Falhar("indice-json", $"titulos[{n - 1}].capa sem os campos arquivo, caminhoRelativo, tamanhoBytes e sha256.");
+                        }
+                        else if (capa.ValueKind != JsonValueKind.Null)
+                            res.Falhar("indice-json", $"titulos[{n - 1}].capa não é objeto nem null.");
+                    }
+                    else if (_versao == 3)
+                        res.Falhar("indice-json", $"titulos[{n - 1}] ({codigo}) sem o campo 'capa', obrigatório na versão 3 (use null quando não há capa).");
+
+                    _titulos.Add(new ItemTitulo(codigo!, tipo!, id.GetInt32(), pasta.ValueKind == JsonValueKind.Null ? null : pasta.GetString(), qtd.GetInt32(), capaItem));
                 }
             }
             else res.Falhar("indice-json", "'titulos' ausente ou não é lista.");
@@ -484,10 +528,18 @@ sealed class Verificador(Resultado res, string caminhoZip)
             var esperado = (t.Tipo == "Solicitação" ? "SOL-" : "RDDV-") + t.Id.ToString("D6", CultureInfo.InvariantCulture);
             if (t.Tipo is not ("Solicitação" or "RDDV")) res.Falhar("indice-totais", $"Tipo de título inválido em {t.Codigo}: '{t.Tipo}'.");
             else if (t.Codigo != esperado) res.Falhar("indice-totais", $"Código {t.Codigo} não corresponde ao id {t.Id} (esperado {esperado}).");
-            var esperadaPasta = t.QuantidadeAnexos > 0 ? t.Codigo + "/" : null;
-            if (t.Pasta != esperadaPasta) res.Falhar("indice-totais", $"{t.Codigo}: pasta '{t.Pasta ?? "null"}' não bate com quantidadeAnexos={t.QuantidadeAnexos}.");
+            // Versão 2: pasta só com anexos. Versão 3: pasta quando há capa ou anexos.
+            bool temPasta = TemPasta(t);
+            var esperadaPasta = temPasta ? t.Codigo + "/" : null;
+            if (t.Pasta != esperadaPasta)
+                res.Falhar("indice-totais", _versao == 3
+                    ? $"{t.Codigo}: pasta '{t.Pasta ?? "null"}' não bate com capa={(t.Capa != null ? "presente" : "null")} e quantidadeAnexos={t.QuantidadeAnexos} (pasta deve ser '{t.Codigo}/' quando há capa ou anexos, e null caso contrário)."
+                    : $"{t.Codigo}: pasta '{t.Pasta ?? "null"}' não bate com quantidadeAnexos={t.QuantidadeAnexos}.");
         }
     }
+
+    // Título com pasta no pacote: com anexos (versão 2) ou com capa ou anexos (versão 3).
+    bool TemPasta(ItemTitulo t) => t.QuantidadeAnexos > 0 || (_versao == 3 && t.Capa != null);
 
     static bool TryStr(JsonElement e, string nome, out string? valor)
     {
@@ -557,13 +609,106 @@ sealed class Verificador(Resultado res, string caminhoZip)
         Resumo["bytesAnexos"] = bytes;
     }
 
+    // ---- Capa em PDF (indice.json versão 3) ------------------------------------------------------------
+    //
+    // A capa não é anexo: vive só em titulos[].capa, nunca em "arquivos", no indice.csv nem nos totais. Por isso é
+    // conferida à parte (mesmo tamanho e SHA-256 em streaming, como os anexos) e não entra em _arquivos.
+
+    static string NomeDaCapa(string codigo) => "00-CAPA-" + codigo + ".pdf";
+
+    void VerificarCapas()
+    {
+        if (_versao != 3) return;
+
+        var buffer = new byte[81920];
+        var declaradas = new HashSet<string>(StringComparer.Ordinal);
+        int conferidas = 0;
+
+        foreach (var t in _titulos)
+        {
+            var nomeEsperado = NomeDaCapa(t.Codigo);
+            _caminhosCapa.Add(t.Codigo + "/" + nomeEsperado);
+
+            if (t.Capa == null)
+            {
+                // Título com anexos só existe com anexos incluídos, e aí a capa é obrigatória: vale mesmo quando
+                // filtros.incluirAnexos está ilegível ou diz o contrário.
+                if (_incluirAnexos == true)
+                    res.Falhar("capa", $"{t.Codigo}: sem capa em titulos[].capa, mas filtros.incluirAnexos é true (todo título deve ter capa).");
+                else if (t.QuantidadeAnexos > 0)
+                    res.Falhar("capa", $"{t.Codigo}: sem capa em titulos[].capa, mas o título tem {t.QuantidadeAnexos} anexo(s) (título com anexos sempre tem capa).");
+                continue;
+            }
+
+            var capa = t.Capa;
+            _caminhosCapa.Add(capa.CaminhoRelativo);
+            if (!declaradas.Add(capa.CaminhoRelativo))
+                res.Falhar("capa", $"{t.Codigo}: capa repetida em titulos[]: '{Exibir(capa.CaminhoRelativo)}'.");
+
+            if (capa.Arquivo != nomeEsperado)
+                res.Falhar("capa", $"{t.Codigo}: nome da capa '{Exibir(capa.Arquivo)}' difere de '{nomeEsperado}'.");
+            if (capa.CaminhoRelativo != t.Codigo + "/" + capa.Arquivo)
+                res.Falhar("capa", $"{t.Codigo}: caminhoRelativo da capa '{Exibir(capa.CaminhoRelativo)}' não é <código>/<arquivo> ({t.Codigo}/{Exibir(capa.Arquivo)}).");
+            if (!Regex.IsMatch(capa.Sha256, "^[0-9a-f]{64}$"))
+                res.Falhar("capa", $"{t.Codigo}: sha256 da capa não é hexadecimal minúsculo de 64 caracteres.");
+
+            var entrada = _zip!.GetEntry(capa.CaminhoRelativo);
+            if (entrada == null || entrada.FullName != capa.CaminhoRelativo)
+            {
+                res.Falhar("capa", $"{t.Codigo}: capa declarada sem entrada no ZIP: '{Exibir(capa.CaminhoRelativo)}'.");
+                continue;
+            }
+
+            using var hash = SHA256.Create();
+            long lidos = 0;
+            var inicio = new byte[5];
+            int nInicio = 0;
+            using (var s = entrada.Open())
+            {
+                int n;
+                while ((n = s.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (nInicio < inicio.Length)
+                    {
+                        int copiar = Math.Min(inicio.Length - nInicio, n);
+                        Array.Copy(buffer, 0, inicio, nInicio, copiar);
+                        nInicio += copiar;
+                    }
+                    hash.TransformBlock(buffer, 0, n, null, 0);
+                    lidos += n;
+                }
+            }
+            hash.TransformFinalBlock([], 0, 0);
+            var sha = Convert.ToHexStringLower(hash.Hash!);
+
+            if (lidos != capa.TamanhoBytes)
+                res.Falhar("capa", $"{t.Codigo}: tamanho da capa diferente em '{Exibir(capa.CaminhoRelativo)}': índice {capa.TamanhoBytes}, ZIP {lidos}.");
+            if (!string.Equals(sha, capa.Sha256, StringComparison.Ordinal))
+                res.Falhar("capa", $"{t.Codigo}: SHA-256 da capa diferente em '{Exibir(capa.CaminhoRelativo)}': índice {capa.Sha256}, calculado {sha}.");
+            if (nInicio < inicio.Length || !inicio.AsSpan().SequenceEqual("%PDF-"u8))
+                res.Falhar("capa", $"{t.Codigo}: a capa '{Exibir(capa.CaminhoRelativo)}' não começa com %PDF- (não é um PDF).");
+            conferidas++;
+        }
+
+        // A capa nunca é anexo: não pode aparecer em "arquivos".
+        foreach (var a in _arquivos.Where(a => _caminhosCapa.Contains(a.CaminhoRelativo)))
+            res.Falhar("capa", $"A capa '{Exibir(a.CaminhoRelativo)}' aparece em 'arquivos' do indice.json; a capa não é anexo e só é listada em titulos[].capa.");
+
+        Resumo["capas"] = conferidas;
+    }
+
     void VerificarEntradasSemItem()
     {
         var noIndice = new HashSet<string>(_arquivos.Select(a => a.CaminhoRelativo), StringComparer.Ordinal);
+        // Na versão 3 a capa declarada do título também é entrada de pasta legítima.
+        var capas = new HashSet<string>(_versao == 3 ? _titulos.Where(t => t.Capa != null).Select(t => t.Capa!.CaminhoRelativo) : [], StringComparer.Ordinal);
         var raiz = new HashSet<string>(EntradasRaiz, StringComparer.Ordinal);
         foreach (var e in _entradas)
-            if (!raiz.Contains(e.FullName) && !noIndice.Contains(e.FullName))
-                res.Falhar("indice-completo", $"Entrada sem item no índice: '{Exibir(e.FullName)}'.");
+        {
+            if (raiz.Contains(e.FullName) || noIndice.Contains(e.FullName) || capas.Contains(e.FullName)) continue;
+            var dica = _versao == 3 && _caminhosCapa.Contains(e.FullName) ? " (é uma capa, mas o título não a declara em titulos[].capa)" : "";
+            res.Falhar("indice-completo", $"Entrada sem item no índice: '{Exibir(e.FullName)}'{dica}.");
+        }
     }
 
     void VerificarTotais()
@@ -631,6 +776,11 @@ sealed class Verificador(Resultado res, string caminhoZip)
         var dados = linhas.Skip(1).ToList();
         if (dados.Count != _arquivos.Count)
             res.Falhar("csv-json", $"O CSV tem {dados.Count} linha(s) de dados e o JSON tem {_arquivos.Count} arquivo(s).");
+
+        // A capa nunca é anexo: nenhuma linha do CSV (que lista só os anexos) pode apontar para ela.
+        for (int i = 0; i < dados.Count; i++)
+            if (dados[i].Count == 8 && _caminhosCapa.Contains(dados[i][5]))
+                res.Falhar("capa", $"A capa '{Exibir(dados[i][5])}' aparece na linha {i + 2} do indice.csv; o CSV lista só anexos e a capa não é anexo.");
 
         for (int i = 0; i < Math.Min(dados.Count, _arquivos.Count); i++)
         {
@@ -927,16 +1077,17 @@ sealed class Verificador(Resultado res, string caminhoZip)
 
     void VerificarLinksDePasta(IXLWorksheet ws, InfoAba info, string nomeAba)
     {
-        var comAnexos = _titulos.Where(t => t.QuantidadeAnexos > 0).Select(t => t.Codigo).ToHashSet(StringComparer.Ordinal);
+        // Título com pasta: com anexos (versão 2) ou com capa ou anexos (versão 3).
+        var comPasta = _titulos.Where(TemPasta).Select(t => t.Codigo).ToHashSet(StringComparer.Ordinal);
         for (int i = 0; i < info.Linhas; i++)
         {
             int r = info.LinhasPlanilha[i];
             var codigo = info.Codigos[i];
             var cel = ws.Cell(r, 1);
             var tem = cel.HasHyperlink;
-            if (comAnexos.Contains(codigo) && !tem)
+            if (comPasta.Contains(codigo) && !tem)
             {
-                res.Falhar("planilha-hiperlinks", $"Aba '{nomeAba}', {cel.Address}: título {codigo} tem anexos mas o código não tem hiperlink para a pasta.");
+                res.Falhar("planilha-hiperlinks", $"Aba '{nomeAba}', {cel.Address}: título {codigo} tem pasta ({(_versao == 3 ? "capa ou anexos" : "anexos")}) mas o código não tem hiperlink para a pasta.");
                 continue;
             }
             if (!tem) continue;
@@ -1017,7 +1168,7 @@ sealed class Verificador(Resultado res, string caminhoZip)
         sb.AppendLine(".scroll{overflow-x:auto}</style></head><body>");
         sb.AppendLine($"<h1>Prévia do pacote <code>{H(Path.GetFileName(caminhoZip))}</code></h1>");
         sb.AppendLine($"<p>Resultado da verificação: <span class=\"{(res.Aprovado ? "ok" : "erro")}\">{(res.Aprovado ? "APROVADO" : "REPROVADO")}</span>" +
-                      $" &middot; {_entradas.Count:N0} entradas &middot; {_arquivos.Count:N0} anexos &middot; {_arquivos.Sum(a => a.TamanhoBytes):N0} bytes de anexos &middot; {_titulos.Count:N0} títulos</p>");
+                      $" &middot; {_entradas.Count:N0} entradas &middot; {_arquivos.Count:N0} anexos &middot; {_titulos.Count(t => t.Capa != null):N0} capas em PDF (fora dos anexos) &middot; {_arquivos.Sum(a => a.TamanhoBytes):N0} bytes de anexos &middot; {_titulos.Count:N0} títulos</p>");
         sb.AppendLine("<p>Dados fictícios gerados pela semente; a prévia mostra só as 10 primeiras linhas de cada aba.</p>");
 
         if (!res.Aprovado)
@@ -1036,7 +1187,7 @@ sealed class Verificador(Resultado res, string caminhoZip)
         {
             sb.AppendLine($"<span class=\"pasta\">{H(g.Key)}/</span><br>");
             foreach (var e in g.OrderBy(x => x.FullName, StringComparer.Ordinal).Take(6))
-                sb.AppendLine($"&nbsp;&nbsp;&nbsp;&nbsp;{H(e.FullName[(e.FullName.IndexOf('/') + 1)..])} <small>({e.Length:N0} bytes)</small><br>");
+                sb.AppendLine($"&nbsp;&nbsp;&nbsp;&nbsp;{H(e.FullName[(e.FullName.IndexOf('/') + 1)..])} <small>({e.Length:N0} bytes{(_versao == 3 && _caminhosCapa.Contains(e.FullName) ? "; capa em PDF, não é anexo" : "")})</small><br>");
             if (g.Count() > 6) sb.AppendLine($"&nbsp;&nbsp;&nbsp;&nbsp;... e mais {g.Count() - 6} arquivo(s)<br>");
         }
         if (grupos.Count > 40) sb.AppendLine($"<em>... e mais {grupos.Count - 40} pasta(s)</em>");

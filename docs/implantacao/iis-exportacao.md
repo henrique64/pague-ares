@@ -1,6 +1,6 @@
 # Implantação da exportação de títulos com anexos no IIS
 
-Este guia descreve como preparar o servidor Windows (IIS) do cliente para a exportação de títulos com anexos do PagueAres. A exportação gera, **em segundo plano**, um pacote ZIP (planilha `titulos.xlsx`, índices `indice.csv` e `indice.json` e uma pasta por título com os anexos), que o colaborador do Financeiro (papel FIN) ou o administrador (papel ADM) baixa manualmente depois.
+Este guia descreve como preparar o servidor Windows (IIS) do cliente para a exportação de títulos com anexos do PagueAres. A exportação gera, **em segundo plano**, um pacote ZIP (planilha `titulos.xlsx`, índices `indice.csv` e `indice.json` e uma pasta por título, com a capa em PDF `00-CAPA-<código>.pdf` e os anexos), que o colaborador do Financeiro (papel FIN) ou o administrador (papel ADM) baixa manualmente depois.
 
 O recurso tem três peças que moram **dentro do processo da API**: a fila de exportações, o serviço em segundo plano que gera os pacotes (`ExportacaoWorker`) e o serviço que apaga os pacotes vencidos (`ExportacaoLimpeza`). A fila e os tokens de download ficam em memória; os pacotes ficam em uma pasta em disco; o estado de cada exportação fica na tabela `ExportacaoJob` do banco. Por isso a configuração do IIS abaixo não é opcional: ela evita que o worker pare, que a fila se perca ou que o download seja cortado.
 
@@ -89,6 +89,8 @@ Assim, um job nunca fica preso em `Processando` até o próximo reinício, e o l
 
 Referência de volume: cerca de **25 títulos por dia útil e 5 MB de anexos por título**, ou seja, cerca de **2,5 GB de anexos por mês**. Anexos PDF e imagem quase não comprimem, então o ZIP tem praticamente o tamanho dos anexos.
 
+Com a opção `Incluir anexos` marcada, cada título (também o que não tem anexo) ganha ainda a capa em PDF, gerada pelo próprio servidor com PDFsharp/MigraDoc (sem ler o conteúdo dos anexos). Cada capa tem cerca de 45 KB, e um pacote de 500 títulos cresce cerca de 22 MB. Esse acréscimo conta no espaço em disco da pasta de exportação, mas não em `MaxBytesPorExportacao`, que limita só os anexos. Para o dimensionamento abaixo, some às exportações grandes o espaço das capas (da ordem de 30 KB por título).
+
 Cálculo de uma estimativa conservadora:
 
 ```
@@ -103,7 +105,7 @@ Exemplo: uma exportação mensal completa de 2,5 GB, até 3 delas dentro das 48 
 Proteções da própria aplicação (todas ajustáveis na seção 6):
 
 - `EspacoLivreMinimoMb` (padrão 2048): o worker confere o espaço livre da unidade da pasta antes de gerar e de novo a cada 2 segundos durante a geração; se ficar abaixo disso, a geração é interrompida, o `.parcial` é apagado e o job falha com a mensagem "O servidor está sem espaço em disco suficiente para gerar a exportação agora...". Se o disco encher entre duas conferências, o erro de disco cheio também resulta nessa mensagem. Em pasta de rede (caminho UNC) o espaço não pode ser medido: a geração segue sem a conferência e o log registra um aviso.
-- `MaxBytesPorExportacao` (padrão 20 GiB): uma exportação cujos anexos somem mais que isso é recusada com pedido de filtros menores.
+- `MaxBytesPorExportacao` (padrão 20 GiB): uma exportação cujos anexos somem mais que isso é recusada com pedido de filtros menores. As capas em PDF não entram nessa soma.
 - `MaxTitulosPorExportacao` (padrão 5000) e `MaxJobsAtivosPorUsuario` (padrão 2) limitam o tamanho e a quantidade de pedidos simultâneos.
 
 Monitore o espaço livre da unidade e dimensione o disco com folga: o pior caso é o disco encher durante a geração, o que faz o job falhar (o `.parcial` é apagado), sem afetar o banco.

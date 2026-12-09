@@ -12,7 +12,8 @@ namespace Ares.PagueAres.Application.Exportacao
         string Banco, string Agencia, string Conta, string Observacao,
         string StatusGestor, DateTime? DataAprovacaoGestor, string ObservacaoGestor,
         string StatusFinanceiro, DateTime? DataAprovacaoFinanceiro, string ObservacaoSetor,
-        string StatusContabil, DateTime? DataAprovacaoContabil);
+        string StatusContabil, DateTime? DataAprovacaoContabil,
+        int TipoAutorizacao);
 
     public sealed record RddvExportacao(
         int Id, string Codigo, string TipoRelatorio, string NomeFuncionario, string Cpf,
@@ -25,16 +26,17 @@ namespace Ares.PagueAres.Application.Exportacao
         string Banco, string Agencia, string Conta, string Observacao,
         string StatusGestor, DateTime? DataAprovacaoGestor, string ObservacaoGestor,
         string StatusFinanceiro, DateTime? DataAprovacaoFinanceiro, string ObservacaoSetor,
-        string StatusContabil, DateTime? DataAprovacaoContabil);
+        string StatusContabil, DateTime? DataAprovacaoContabil,
+        int TipoAutorizacao, int IdTipoViagem);
 
     public sealed record DespesaRddvExportacao(
         int IdDespesa, int IdRddv, string CodigoRddv, DateTime DataDespesa,
-        string TipoDespesa, string? Moeda, decimal? Quantidade, decimal Valor);
+        string TipoDespesa, string? Moeda, decimal? Quantidade, decimal Valor, int CodigoTipoDespesa);
 
     /// <summary>Nomes dos filtros de usuário e departamento para o LEIA-ME; <c>null</c> quando o Id não existe ou o nome está vazio.</summary>
     public sealed record NomesFiltroExportacao(string? Solicitante, string? AtribuidoA, string? Departamento);
 
     public sealed record AnexoExportacao(
         int IdAnexo, TipoTituloExportacao TipoTitulo, int IdTitulo, string CodigoTitulo,
-        int IdTipoDocumento, string TipoDocumento, string NomeOriginal, DateTime DataCriacao);
+        int IdTipoDocumento, string TipoDocumento, string NomeOriginal, DateTime DataCriacao, int Indice);
 }

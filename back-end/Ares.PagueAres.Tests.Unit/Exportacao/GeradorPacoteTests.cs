@@ -5,11 +5,13 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Ares.PagueAres.Application.Configuration;
 using Ares.PagueAres.Application.Exportacao;
+using Ares.PagueAres.Application.Exportacao.Capa;
 using Ares.PagueAres.Domain.Dtos.Exportacao;
 using Ares.PagueAres.Domain.Enums;
 using ClosedXML.Excel;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
+using PdfSharp.Pdf.IO;
 
 namespace Ares.PagueAres.Tests.Unit.Exportacao
 {
@@ -23,6 +25,21 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         {
             public List<ProgressoExportacao> Relatos { get; } = [];
             public void Report(ProgressoExportacao value) => Relatos.Add(value);
+        }
+
+        /// <summary>Cancela o token ao relatar o progresso de um dado número de títulos (para cancelar entre uma capa e a seguinte).</summary>
+        private sealed class ProgressoQueCancela(CancellationTokenSource cts, int aposTitulos) : IProgress<ProgressoExportacao>
+        {
+            public List<ProgressoExportacao> Relatos { get; } = [];
+
+            public void Report(ProgressoExportacao value)
+            {
+                Relatos.Add(value);
+                if (value.TitulosProcessados == aposTitulos)
+                {
+                    cts.Cancel();
+                }
+            }
         }
 
         private sealed class Pacote(byte[] bytes, ResultadoPacoteExportacao resultado) : IDisposable
@@ -101,12 +118,16 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
         {
             using var pacote = await GerarAsync(FonteCompleta());
 
+            // Com anexos incluídos, toda pasta de título começa pela capa em PDF, inclusive a do título sem anexo.
             pacote.Zip.Entries.Select(e => e.FullName).Where(n => n.Contains('/')).Should().BeEquivalentTo(
+                "SOL-000123/00-CAPA-SOL-000123.pdf",
                 "SOL-000123/Nota Fiscal - boleto março.pdf",
                 "SOL-000123/Nota Fiscal - anexo-2.etcpasswd",
                 "SOL-000123/Comprovante - CWindowsx.exe",
                 "SOL-000123/Comprovante - abc;d.pdf",
                 "SOL-000123/Documento - anexo-5",
+                "SOL-000124/00-CAPA-SOL-000124.pdf",
+                "RDDV-000045/00-CAPA-RDDV-000045.pdf",
                 "RDDV-000045/Recibo - recibo.jpg",
                 "RDDV-000045/Recibo - RECIBO (2).JPG");
         }
@@ -335,7 +356,14 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             var pasta = codigoComAnexos.GetHyperlink().ExternalAddress.OriginalString;
             pasta.Should().Be("SOL-000123/");
             entradas.Should().Contain(e => e.StartsWith(pasta, StringComparison.Ordinal));
-            Celula(sol, LinhaPorValor(sol, "SOL-000124"), "Código").HasHyperlink.Should().BeFalse("título sem anexo não ganha pasta");
+
+            // Com anexos incluídos, todo título tem pasta (a capa vai nela), inclusive o que não tem anexo.
+            var codigoSemAnexos = Celula(sol, LinhaPorValor(sol, "SOL-000124"), "Código");
+            codigoSemAnexos.HasHyperlink.Should().BeTrue("o título sem anexo também ganha a pasta com a capa");
+            var pastaSemAnexos = codigoSemAnexos.GetHyperlink().ExternalAddress.OriginalString;
+            pastaSemAnexos.Should().Be("SOL-000124/");
+            entradas.Should().Contain(e => e.StartsWith(pastaSemAnexos, StringComparison.Ordinal),
+                "a pasta do hiperlink existe no ZIP (com a capa dentro)");
 
             var rddv = planilha.Worksheet("RDDVs");
             Celula(rddv, LinhaPorValor(rddv, "RDDV-000045"), "Código").GetHyperlink().ExternalAddress.OriginalString
@@ -526,12 +554,13 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
 
             var bytes = pacote.Ler("indice.json");
             bytes.Take(3).Should().NotEqual(new byte[] { 0xEF, 0xBB, 0xBF }, "o JSON é UTF-8 sem BOM");
-            Encoding.UTF8.GetString(bytes).Should().Contain("\n  \"versao\": 2", "o JSON é indentado");
+            Encoding.UTF8.GetString(bytes).Should().Contain("\n  \"versao\": 3", "o JSON é indentado");
 
             using var json = JsonDocument.Parse(bytes);
             var raiz = json.RootElement;
             raiz.EnumerateObject().Select(p => p.Name).Should().Equal("versao", "exportacaoId", "geradoEm", "filtros", "totais", "titulos", "arquivos");
-            raiz.GetProperty("versao").GetInt32().Should().Be(2, "a versão 2 do contrato tem o tipo \"Solicitação\"/\"RDDV\" e o geradoEm com deslocamento");
+            raiz.GetProperty("versao").GetInt32().Should().Be(3,
+                "a versão 3 do contrato acrescenta a capa (titulos[].capa) à versão 2, que tem o tipo \"Solicitação\"/\"RDDV\" e o geradoEm com deslocamento");
             raiz.GetProperty("exportacaoId").GetInt32().Should().Be(42);
             var geradoEm = raiz.GetProperty("geradoEm").GetString()!;
             geradoEm.Should().MatchRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2}|Z)$");
@@ -559,10 +588,22 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             sol123.GetProperty("id").GetInt32().Should().Be(123);
             sol123.GetProperty("pasta").GetString().Should().Be("SOL-000123/");
             sol123.GetProperty("quantidadeAnexos").GetInt32().Should().Be(5);
+            sol123.EnumerateObject().Select(p => p.Name).Should().Equal("codigo", "tipo", "id", "pasta", "quantidadeAnexos", "capa");
             var sol124 = titulos.Single(t => t.GetProperty("codigo").GetString() == "SOL-000124");
-            sol124.GetProperty("pasta").ValueKind.Should().Be(JsonValueKind.Null);
+            sol124.GetProperty("pasta").GetString().Should().Be("SOL-000124/", "o título sem anexo tem pasta, com a capa dentro");
             sol124.GetProperty("quantidadeAnexos").GetInt32().Should().Be(0);
             titulos.Single(t => t.GetProperty("codigo").GetString() == "RDDV-000045").GetProperty("tipo").GetString().Should().Be("RDDV");
+
+            // Formato exato da capa: o mesmo registro (arquivo, caminho, tamanho, SHA-256) dos anexos, mas fora de "arquivos".
+            var capa = sol124.GetProperty("capa");
+            capa.EnumerateObject().Select(p => p.Name).Should().Equal("arquivo", "caminhoRelativo", "tamanhoBytes", "sha256");
+            capa.GetProperty("arquivo").GetString().Should().Be("00-CAPA-SOL-000124.pdf");
+            capa.GetProperty("caminhoRelativo").GetString().Should().Be("SOL-000124/00-CAPA-SOL-000124.pdf");
+            var bytesCapa = pacote.Ler("SOL-000124/00-CAPA-SOL-000124.pdf");
+            capa.GetProperty("tamanhoBytes").GetInt64().Should().Be(bytesCapa.LongLength).And.BeGreaterThan(0);
+            capa.GetProperty("sha256").GetString().Should().MatchRegex("^[0-9a-f]{64}$").And.Be(Convert.ToHexStringLower(SHA256.HashData(bytesCapa)));
+            titulos.Should().AllSatisfy(t => t.GetProperty("capa").ValueKind.Should().Be(JsonValueKind.Object,
+                "com anexos incluídos todo título tem capa"));
 
             var arquivos = raiz.GetProperty("arquivos").EnumerateArray().ToList();
             arquivos.Should().HaveCount(7);
@@ -602,9 +643,228 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             json.RootElement.GetProperty("arquivos").GetArrayLength().Should().Be(0);
             json.RootElement.GetProperty("titulos").EnumerateArray()
                 .Should().AllSatisfy(t => t.GetProperty("pasta").ValueKind.Should().Be(JsonValueKind.Null));
+            json.RootElement.GetProperty("titulos").EnumerateArray().Should().HaveCount(3)
+                .And.AllSatisfy(t => t.GetProperty("capa").ValueKind.Should().Be(JsonValueKind.Null, "sem anexos incluídos não há capa"));
             LinhasCsv(pacote.Ler("indice.csv")).Should().HaveCount(1);
             pacote.Resultado.TotalAnexos.Should().Be(0);
             pacote.Resultado.BytesAnexos.Should().Be(0);
+        }
+
+        [Fact]
+        public async Task Gerar_Capa_EhAPrimeiraEntradaDaPastaEOSeuNomeEMenorQueODeQualquerAnexo()
+        {
+            using var pacote = await GerarAsync(FonteCompleta());
+
+            var entradas = pacote.Zip.Entries.Select(e => e.FullName).ToList();
+            var pastas = entradas.Where(n => n.Contains('/')).Select(n => n[..(n.IndexOf('/') + 1)]).Distinct().ToList();
+            pastas.Should().BeEquivalentTo("SOL-000123/", "SOL-000124/", "RDDV-000045/");
+
+            foreach (var pasta in pastas)
+            {
+                var daPasta = entradas.Where(n => n.StartsWith(pasta, StringComparison.Ordinal)).ToList();
+                var codigo = pasta.TrimEnd('/');
+                var capa = $"{pasta}00-CAPA-{codigo}.pdf";
+
+                daPasta[0].Should().Be(capa, "a capa é escrita antes dos anexos do título");
+                foreach (var anexo in daPasta.Skip(1))
+                {
+                    string.CompareOrdinal(anexo, capa).Should().BePositive(
+                        $"o anexo '{anexo}' vem depois da capa na ordem ordinal e no Explorer");
+                }
+            }
+
+            entradas.Where(n => n.StartsWith("SOL-000124/", StringComparison.Ordinal)).Should().HaveCount(1, "o título sem anexo só tem a capa");
+
+            // Capas e anexos vêm antes dos arquivos da raiz, como antes.
+            entradas.TakeLast(4).Should().Equal("titulos.xlsx", "indice.csv", "indice.json", "LEIA-ME.txt");
+        }
+
+        [Fact]
+        public async Task Gerar_TituloSemAnexo_GanhaPastaSoComACapa()
+        {
+            var fonte = new FonteExportacaoFalsa();
+            fonte.Solicitacoes.Add(FonteExportacaoFalsa.Solicitacao(7));
+            fonte.Rddvs.Add(FonteExportacaoFalsa.Rddv(8));
+
+            using var pacote = await GerarAsync(fonte);
+
+            pacote.Zip.Entries.Select(e => e.FullName).Where(n => n.Contains('/')).Should().Equal(
+                "RDDV-000008/00-CAPA-RDDV-000008.pdf", "SOL-000007/00-CAPA-SOL-000007.pdf");
+            pacote.Resultado.TotalTitulos.Should().Be(2);
+            pacote.Resultado.TotalAnexos.Should().Be(0);
+            pacote.Resultado.BytesAnexos.Should().Be(0);
+
+            using var json = JsonDocument.Parse(pacote.Ler("indice.json"));
+            json.RootElement.GetProperty("titulos").EnumerateArray().Should().AllSatisfy(t =>
+            {
+                t.GetProperty("pasta").GetString().Should().Be(t.GetProperty("codigo").GetString() + "/");
+                t.GetProperty("quantidadeAnexos").GetInt32().Should().Be(0);
+                t.GetProperty("capa").ValueKind.Should().Be(JsonValueKind.Object);
+            });
+        }
+
+        [Fact]
+        public async Task Gerar_Capa_TamanhoEShaDoIndiceBatemComAEntradaEElaAbreComoPdf()
+        {
+            using var pacote = await GerarAsync(FonteCompleta());
+
+            using var json = JsonDocument.Parse(pacote.Ler("indice.json"));
+            var titulos = json.RootElement.GetProperty("titulos").EnumerateArray().ToList();
+            titulos.Should().HaveCount(3);
+
+            foreach (var titulo in titulos)
+            {
+                var codigo = titulo.GetProperty("codigo").GetString()!;
+                var capa = titulo.GetProperty("capa");
+                capa.GetProperty("arquivo").GetString().Should().Be($"00-CAPA-{codigo}.pdf");
+                var caminho = capa.GetProperty("caminhoRelativo").GetString()!;
+                caminho.Should().Be($"{codigo}/00-CAPA-{codigo}.pdf");
+
+                var conteudo = pacote.Ler(caminho);
+                capa.GetProperty("tamanhoBytes").GetInt64().Should().Be(conteudo.LongLength);
+                capa.GetProperty("sha256").GetString().Should().Be(Convert.ToHexStringLower(SHA256.HashData(conteudo)));
+
+                Encoding.Latin1.GetString(conteudo, 0, 5).Should().Be("%PDF-");
+                using var pdf = PdfReader.Open(new MemoryStream(conteudo), PdfDocumentOpenMode.Import);
+                pdf.PageCount.Should().BeGreaterThan(0);
+                pdf.Info.Title.Should().Be(codigo.StartsWith("SOL-", StringComparison.Ordinal) ? CapaExportacao.TituloSolicitacao : CapaExportacao.TituloRddv);
+            }
+        }
+
+        /// <summary>
+        /// Prova que o gerador entrega à capa os anexos listados (os metadados do planejamento), as despesas do RDDV e o rodapé
+        /// da exportação (número, hora de geração no fuso e rótulo do fuso): o conteúdo das páginas da capa do pacote é o mesmo
+        /// de uma capa gerada à parte com esses dados. As páginas são comparadas pelo conteúdo decodificado, não pelos bytes
+        /// do arquivo, porque o PDF leva um identificador aleatório.
+        /// </summary>
+        [Fact]
+        public async Task Gerar_Capa_UsaOsAnexosListadosAsDespesasEORodapeDaExportacao()
+        {
+            var fonte = FonteCompleta();
+            using var pacote = await GerarAsync(fonte, idExportacao: 42);
+
+            var rodape = new RodapeCapa(42, new DateTimeOffset(2026, 11, 26, 12, 30, 0, TimeSpan.FromHours(-3)), "horário de Brasília, UTC-03:00");
+            var anexosSol123 = fonte.Anexos.Where(a => a.TipoTitulo == TipoTituloExportacao.Solicitacao && a.IdTitulo == 123).ToList();
+
+            var esperadaSol123 = CapaExportacao.GerarSolicitacao(FonteExportacaoFalsa.Solicitacao(123), anexosSol123, rodape);
+            var esperadaSol124 = CapaExportacao.GerarSolicitacao(FonteExportacaoFalsa.Solicitacao(124), [], rodape);
+            var esperadaRddv45 = CapaExportacao.GerarRddv(FonteExportacaoFalsa.Rddv(45), fonte.Despesas, rodape);
+
+            ConteudoDasPaginas(pacote.Ler("SOL-000123/00-CAPA-SOL-000123.pdf")).Should().Equal(ConteudoDasPaginas(esperadaSol123));
+            ConteudoDasPaginas(pacote.Ler("SOL-000124/00-CAPA-SOL-000124.pdf")).Should().Equal(ConteudoDasPaginas(esperadaSol124));
+            ConteudoDasPaginas(pacote.Ler("RDDV-000045/00-CAPA-RDDV-000045.pdf")).Should().Equal(ConteudoDasPaginas(esperadaRddv45));
+
+            // O teste tem poder de prova: a capa feita sem os anexos, com outro rodapé ou sem as despesas tem outro conteúdo.
+            var semAnexos = CapaExportacao.GerarSolicitacao(FonteExportacaoFalsa.Solicitacao(123), [], rodape);
+            var outroRodape = CapaExportacao.GerarSolicitacao(FonteExportacaoFalsa.Solicitacao(123), anexosSol123, rodape with { IdExportacao = 43 });
+            var semDespesas = CapaExportacao.GerarRddv(FonteExportacaoFalsa.Rddv(45), [], rodape);
+            ConteudoDasPaginas(semAnexos).Should().NotEqual(ConteudoDasPaginas(esperadaSol123));
+            ConteudoDasPaginas(outroRodape).Should().NotEqual(ConteudoDasPaginas(esperadaSol123));
+            ConteudoDasPaginas(semDespesas).Should().NotEqual(ConteudoDasPaginas(esperadaRddv45));
+        }
+
+        [Fact]
+        public async Task Gerar_Capa_NaoContaComoAnexoNosTotaisNoCsvNemNaAbaAnexos()
+        {
+            using var pacote = await GerarAsync(FonteCompleta());
+
+            pacote.Resultado.TotalTitulos.Should().Be(3);
+            pacote.Resultado.TotalAnexos.Should().Be(7);
+            pacote.Resultado.BytesAnexos.Should().Be(6100);
+
+            using var json = JsonDocument.Parse(pacote.Ler("indice.json"));
+            var totais = json.RootElement.GetProperty("totais");
+            totais.GetProperty("anexos").GetInt32().Should().Be(7);
+            totais.GetProperty("bytesAnexos").GetInt64().Should().Be(6100);
+            var arquivos = json.RootElement.GetProperty("arquivos").EnumerateArray().ToList();
+            arquivos.Should().HaveCount(7);
+            arquivos.Select(a => a.GetProperty("arquivo").GetString()).Should().NotContain(a => a!.StartsWith("00-CAPA-", StringComparison.Ordinal));
+            json.RootElement.GetProperty("titulos").EnumerateArray().Select(t => t.GetProperty("quantidadeAnexos").GetInt32())
+                .Should().BeEquivalentTo([5, 0, 2], "a quantidade de anexos de cada título não conta a capa");
+
+            var linhasCsv = LinhasCsv(pacote.Ler("indice.csv"));
+            linhasCsv.Should().HaveCount(8);
+            linhasCsv.Should().NotContain(l => l.Contains("00-CAPA-", StringComparison.Ordinal));
+
+            using var planilha = pacote.Planilha();
+            var anexos = planilha.Worksheet("Anexos");
+            anexos.LastRowUsed()!.RowNumber().Should().Be(8);
+            for (int linha = 2; linha <= 8; linha++)
+            {
+                Celula(anexos, linha, "Arquivo no pacote").GetString().Should().NotContain("00-CAPA-");
+            }
+
+            var sol = planilha.Worksheet("Solicitações");
+            Celula(sol, LinhaPorValor(sol, "SOL-000123"), "Qtde. de anexos").GetValue<int>().Should().Be(5);
+            Celula(sol, LinhaPorValor(sol, "SOL-000124"), "Qtde. de anexos").GetValue<int>().Should().Be(0);
+            var rddv = planilha.Worksheet("RDDVs");
+            Celula(rddv, LinhaPorValor(rddv, "RDDV-000045"), "Qtde. de anexos").GetValue<int>().Should().Be(2);
+        }
+
+        [Fact]
+        public async Task Gerar_LimiteDeBytesIgualAosBytesDosAnexos_NaoEstouraPorCausaDasCapas()
+        {
+            // Os anexos de FonteCompleta somam 6100 bytes; as três capas juntas passam de 6100 (dezenas de KB cada uma).
+            using var destino = new MemoryStream();
+            var gerador = CriarGerador(FonteCompleta(), new ExportacaoSettings { MaxBytesPorExportacao = 6100 });
+
+            var resultado = await gerador.GerarAsync(1, new FiltroExportacaoDto(), destino, null, CancellationToken.None);
+
+            resultado.BytesAnexos.Should().Be(6100);
+            using var pacote = new Pacote(destino.ToArray(), resultado);
+            pacote.Zip.Entries.Where(e => e.Name.StartsWith("00-CAPA-", StringComparison.Ordinal)).Sum(e => e.Length)
+                .Should().BeGreaterThan(6100, "o limite é só dos anexos: as capas não entram na soma");
+
+            var acao = async () => await CriarGerador(FonteCompleta(), new ExportacaoSettings { MaxBytesPorExportacao = 6099 })
+                .GerarAsync(1, new FiltroExportacaoDto(), new MemoryStream(), null, CancellationToken.None);
+            await acao.Should().ThrowExactlyAsync<ExportacaoException>();
+        }
+
+        [Fact]
+        public async Task Gerar_CancelamentoNaGeracaoDasCapas_Interrompe()
+        {
+            // Sem anexos não há leitura de conteúdo para cancelar: a única checagem possível é a de cada capa.
+            var fonte = new FonteExportacaoFalsa();
+            for (int id = 1; id <= 5; id++)
+            {
+                fonte.Solicitacoes.Add(FonteExportacaoFalsa.Solicitacao(id));
+            }
+
+            using var cts = new CancellationTokenSource();
+            var progresso = new ProgressoQueCancela(cts, aposTitulos: 2);
+
+            var acao = async () => await CriarGerador(fonte).GerarAsync(1, new FiltroExportacaoDto(), new MemoryStream(), progresso, cts.Token);
+
+            await acao.Should().ThrowAsync<OperationCanceledException>();
+            progresso.Relatos.Should().Equal(new ProgressoExportacao(0, 5), new ProgressoExportacao(1, 5), new ProgressoExportacao(2, 5));
+        }
+
+        [Fact]
+        public async Task Gerar_Capas_NaoLeemConteudoDeAnexo()
+        {
+            var comAnexos = FonteCompleta();
+            using (await GerarAsync(comAnexos))
+            {
+                comAnexos.LeiturasDeConteudo.Should().Be(comAnexos.Anexos.Count, "só os anexos são lidos; a capa usa metadados");
+                comAnexos.MaximoLeiturasSimultaneas.Should().Be(1);
+            }
+
+            var semAnexos = new FonteExportacaoFalsa();
+            semAnexos.Solicitacoes.Add(FonteExportacaoFalsa.Solicitacao(1));
+            semAnexos.Rddvs.Add(FonteExportacaoFalsa.Rddv(2));
+            using (await GerarAsync(semAnexos))
+            {
+                semAnexos.LeiturasDeConteudo.Should().Be(0);
+            }
+        }
+
+        [Fact]
+        public async Task Gerar_TipoTituloRddv_GeraCapaSoDosRddvs()
+        {
+            using var pacote = await GerarAsync(FonteCompleta(), new FiltroExportacaoDto { TipoTitulo = TipoTituloExportacao.Rddv });
+
+            pacote.Zip.Entries.Select(e => e.FullName).Where(n => n.Contains('/')).Should().Equal(
+                "RDDV-000045/00-CAPA-RDDV-000045.pdf", "RDDV-000045/Recibo - RECIBO (2).JPG", "RDDV-000045/Recibo - recibo.jpg");
         }
 
         [Fact]
@@ -911,6 +1171,14 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             texto.Should().Contain("antes de abrir o Excel");
             texto.Should().Contain("Exportação nº 7");
             texto.Should().Contain("titulos.xlsx").And.Contain("indice.csv").And.Contain("indice.json");
+
+            // A capa em PDF de cada pasta e o que o pacote diz sobre ela.
+            texto.Should().Contain("00-CAPA-<código>.pdf");
+            texto.Should().Contain("centro de custo, projeto e PCA");
+            texto.Should().Contain("não conta como anexo");
+            texto.Should().Contain("titulos[].capa");
+            texto.Should().NotContain("uma pasta por título com anexos", "agora toda pasta de título tem a capa");
+
             texto.Should().Contain("- Tipo de título: Solicitação\r\n");
             texto.Should().Contain("- Período de vencimento: de 01/11/2026 a 30/11/2026\r\n");
             texto.Should().Contain("- Nome do parceiro (RDDV: funcionário): Fictício\r\n");
@@ -996,6 +1264,24 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             {
                 texto.Should().NotContain(antigo);
             }
+        }
+
+        /// <summary>
+        /// Conteúdo decodificado de cada página de um PDF (os operadores de desenho, com o texto como números de glifos da
+        /// fonte embutida). Duas capas feitas com os mesmos dados dão o mesmo conteúdo, mesmo que os bytes do arquivo
+        /// difiram por causa do identificador aleatório do PDF.
+        /// </summary>
+        private static List<string> ConteudoDasPaginas(byte[] pdf)
+        {
+            using var documento = PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import);
+            var paginas = new List<string>();
+            foreach (var pagina in documento.Pages)
+            {
+                var conteudo = pagina.Contents.CreateSingleContent();
+                paginas.Add(Encoding.Latin1.GetString(conteudo.Stream.UnfilteredValue));
+            }
+
+            return paginas;
         }
 
         private static List<string> Cabecalho(IXLWorksheet aba) =>

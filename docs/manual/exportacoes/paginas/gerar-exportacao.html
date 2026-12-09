@@ -8,8 +8,8 @@
   <p>No menu lateral, clicar em <span class="tela">Exportações</span>. O item aparece só para o Financeiro e o Administrador. Com a tela aberta, o título do topo da página passa a ser <span class="tela">Exportações</span> e o item do menu fica destacado.</p>
   <p>No alto da tela, o título <span class="tela">Exportar títulos com anexos</span> vem seguido de um aviso fixo: o sistema prepara o ZIP em segundo plano, o botão <span class="tela">Baixar</span> aparece na lista quando o arquivo fica pronto, e a frase <span class="tela">Extraia o ZIP antes de abrir o Excel</span> lembra que os links para os anexos só funcionam depois da extração.</p>
 
-  <figure class="captura"><img src="img/exportacoes-formulario-padrao.webp" alt="Formulário Exportar títulos com anexos recém-aberto, com os filtros em branco ou em Todos" loading="lazy">
-    <figcaption>Formulário de exportação como aparece ao abrir a tela: tipo Ambos, campo Código com a dica de formato (Ex.: 123, SOL-000123 ou RDDV-000045), filtros em Todos e a caixa Incluir anexos marcada, com o aviso fixo no topo.</figcaption></figure>
+  <figure class="captura"><img src="img/exportacoes-formulario-padrao.webp" alt="Formulário Exportar títulos com anexos recém-aberto, com os filtros em branco ou em Todos e a dica sob a caixa Incluir anexos" loading="lazy">
+    <figcaption>Formulário de exportação como aparece ao abrir a tela: tipo Ambos, campo Código com a dica de formato (Ex.: 123, SOL-000123 ou RDDV-000045), filtros em Todos e a caixa Incluir anexos marcada, com a dica sob ela (cada título ganha uma pasta com a capa em PDF e os anexos), e o aviso fixo no topo.</figcaption></figure>
 
   <h2>Os campos do formulário</h2>
   <p>Todos os filtros são opcionais. Campo em branco, ou lista em <span class="tela">Todos</span>, não restringe o resultado. Só entram na exportação títulos que já foram aprovados pelo Gestor, que não são rascunho e que não foram cancelados; os filtros apenas reduzem esse conjunto.</p>
@@ -51,7 +51,7 @@
     <dt>Status contábil</dt>
     <dd>Opções: <span class="tela">Aguardando Lançamento</span>, <span class="tela">Lançado</span> e <span class="tela">Negado</span>.</dd>
     <dt>Incluir anexos</dt>
-    <dd>Caixa marcada ao abrir a tela. Marcada, o pacote leva os arquivos anexados a cada título. Desmarcada, o pacote leva só a planilha, os índices e o LEIA-ME, sem pastas de títulos.</dd>
+    <dd>Caixa marcada ao abrir a tela. Marcada, cada título ganha uma pasta com a capa em PDF e os arquivos anexados a ele, mesmo que não tenha anexo. Sob a caixa, uma dica da tela diz <span class="tela">Cada título ganha uma pasta com a capa em PDF (com centro de custo, projeto e PCA) e os anexos.</span> Desmarcada, o pacote leva só a planilha, os índices e o LEIA-ME, sem pastas de títulos e sem capas. A capa está descrita em <a href="#o-que-vem-no-pacote--a-capa-em-pdf-de-cada-titulo">O que vem no pacote</a>.</dd>
   </dl>
 
   <h2>Tipo de título e campos desabilitados</h2>
@@ -98,7 +98,7 @@
   <p>Quando os filtros trazem mais títulos que o máximo, ou o pacote passa do limite de anexos, restringir o período reduz o pacote, como as próprias mensagens da tela sugerem. Os limites estão em <a href="#cuidados-e-limites--limites-de-uso">Cuidados e limites</a>.</p>
 
   <figure class="captura"><img src="img/exportacoes-seletor-de-periodo.webp" alt="Calendário de dezembro de 2026 aberto sobre o formulário, a partir do campo Período de vencimento" loading="lazy">
-    <figcaption>Calendário aberto pelo ícone do campo Período de vencimento, com o mês de dezembro de 2026 e o dia 1º circulado.</figcaption></figure>
+    <figcaption>Calendário aberto pelo ícone do campo Período de vencimento, com o mês de dezembro de 2026 e o dia de hoje circulado.</figcaption></figure>
 
   <figure class="captura"><img src="img/exportacoes-formulario-preenchido.webp" alt="Formulário preenchido para Solicitação, com período de novembro e dezembro de 2025 e Status gestor Autorizado" loading="lazy">
     <figcaption>Formulário preenchido para Solicitação, com período da solicitação e Status gestor Autorizado; o campo Tipo de relatório (só RDDV) fica desabilitado e esmaecido, cercado por um contorno laranja colocado só na foto (não faz parte da tela).</figcaption></figure>

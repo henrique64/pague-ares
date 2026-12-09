@@ -13,6 +13,8 @@ namespace Ares.PagueAres.Application.Exportacao
     /// "Tipo de Pagamento" e "Forma de Pagamento").</item>
     /// <item>Tipo de despesa do RDDV: lista <c>tiposDespesa</c> usada por <c>labelTipoDespesa</c> em
     /// <c>front-end/src/app/create-rddv/create-rddv.component.ts</c>.</item>
+    /// <item>Tipo de autorização (1, 2), usado pela capa em PDF: tabela <c>authTypes</c> de
+    /// <c>front-end/src/app/payment-report/payment-report.component.ts</c>.</item>
     /// <item>Departamento, tipo de documento e tipo de viagem não estão aqui: vêm das tabelas
     /// <c>Departamento</c>, <c>TipoDocumento</c> e <c>TipoViagem</c>.</item>
     /// </list>
@@ -67,6 +69,18 @@ namespace Ares.PagueAres.Application.Exportacao
             1 => "Boleto",
             2 => "Transferência Bancária",
             _ => Desconhecido(forma)
+        };
+
+        /// <summary>
+        /// Tipo de autorização da Solicitação e do RDDV: tabela fixa <c>authTypes</c> de
+        /// <c>front-end/src/app/payment-report/payment-report.component.ts</c>. Com 1 (Por Anexo) o gestor é aprovado
+        /// automaticamente no envio.
+        /// </summary>
+        public static string TipoAutorizacao(int tipo) => tipo switch
+        {
+            1 => "Por Anexo",
+            2 => "Por Sistema",
+            _ => Desconhecido(tipo)
         };
 
         public static string TipoDespesa(int tipo) => tipo switch

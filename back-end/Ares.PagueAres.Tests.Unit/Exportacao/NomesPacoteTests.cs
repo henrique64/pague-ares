@@ -1,4 +1,5 @@
 using Ares.PagueAres.Application.Exportacao;
+using Ares.PagueAres.Application.Exportacao.Capa;
 using FluentAssertions;
 
 namespace Ares.PagueAres.Tests.Unit.Exportacao
@@ -219,6 +220,49 @@ namespace Ares.PagueAres.Tests.Unit.Exportacao
             });
             resultado[1].Should().EndWith(" (2).pdf");
             resultado[2].Should().EndWith(" (3).pdf");
+        }
+
+        /// <summary>
+        /// A capa de cada pasta se chama <c>00-CAPA-&lt;código&gt;.pdf</c>, sem o separador <c>" - "</c>. Todo nome de anexo
+        /// tem esse separador logo depois do rótulo (de no máximo 60 caracteres) e o corte de tamanho só tira o fim; por isso
+        /// um anexo nunca colide com a capa, nem depois do sufixo <c>(n)</c> da deduplicação.
+        /// </summary>
+        [Theory]
+        [InlineData("00-CAPA-SOL-000001", "boleto.pdf")]
+        [InlineData("00-CAPA-SOL-000001", "")]
+        [InlineData("00-CAPA-SOL-000001", null)]
+        [InlineData("", "")]
+        [InlineData(null, "00-CAPA-SOL-000001.pdf")]
+        [InlineData("00-CAPA-RDDV-000045", "..")]
+        public void MontarNomeAnexo_QualquerEntrada_ContemOSeparadorDeRotulo_ENuncaColideComACapa(string? rotulo, string? nome)
+        {
+            var anexo = NomesPacote.MontarNomeAnexo(rotulo, nome, 1);
+
+            anexo.Should().Contain(" - ");
+            anexo.Should().NotBe(CapaExportacao.NomeArquivo("SOL-000001"));
+            anexo.Should().NotBe(CapaExportacao.NomeArquivo("RDDV-000045"));
+        }
+
+        [Fact]
+        public void MontarNomeAnexo_RotuloENomeDe300Caracteres_ContemOSeparadorDepoisDoCorte()
+        {
+            var anexo = NomesPacote.MontarNomeAnexo(new string('r', 300), new string('n', 300) + ".pdf", 1);
+
+            anexo.Length.Should().BeLessThanOrEqualTo(NomesPacote.TamanhoMaximoNome);
+            anexo.Should().Contain(" - ");
+        }
+
+        [Fact]
+        public void Deduplicar_NomesIguaisDeNomeLongo_TodosContemOSeparadorDeRotuloEFicamDistintosDaCapa()
+        {
+            var longo = NomesPacote.MontarNomeAnexo(new string('r', 300), new string('n', 300) + ".pdf", 1);
+            var vazio = NomesPacote.MontarNomeAnexo("00-CAPA-SOL-000001", "", 1);
+
+            var resultado = NomesPacote.Deduplicar([longo, longo, longo, vazio, vazio, vazio]);
+
+            resultado.Should().OnlyHaveUniqueItems(n => n.ToUpperInvariant());
+            resultado.Should().AllSatisfy(n => n.Should().Contain(" - "));
+            resultado.Should().NotContain(CapaExportacao.NomeArquivo("SOL-000001"));
         }
 
         [Fact]

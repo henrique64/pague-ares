@@ -205,6 +205,10 @@ test("exportar-titulos-com-anexos", async ({ page, narrador }) => {
     await narrador.aposFala(0.4);
     await narrador.apontar(page.locator("#incluirAnexos"));
     await expect(page.locator("#incluirAnexos input")).toBeChecked();
+    // A dica sob a caixa diz o que o pacote leva: a pasta de cada título, com a capa em PDF e os anexos.
+    await expect(page.locator("#dicaIncluirAnexos")).toContainText("capa em PDF");
+    await narrador.aposFala(0.6);
+    await narrador.apontar(page.locator("#dicaIncluirAnexos"));
   });
 
   // p07 — Gerar a exportação
@@ -264,12 +268,21 @@ test("exportar-titulos-com-anexos", async ({ page, narrador }) => {
     for (const raiz of ["titulos.xlsx", "indice.csv", "indice.json", "LEIA-ME.txt"]) {
       await expect(page.locator(".l .n", { hasText: raiz })).toHaveCount(1);
     }
-    await expect(page.locator(".l.pasta .n", { hasText: /SOL-\d{6,}/ }).first()).toBeVisible();
-    await narrador.aposFala(0.35);
+    // Pasta de um título aberta: a primeira entrada é a capa em PDF (00-CAPA); só depois vêm os anexos.
+    const pasta = page.locator(".l.pasta .n", { hasText: /SOL-\d{6,}/ }).first();
+    const entradas = pasta.locator("xpath=ancestor::div[contains(@class,'pasta')][1]/following-sibling::div[contains(@class,'filhos')][1]").locator(".l .n");
+    await expect(pasta).toBeVisible();
+    await expect(entradas.first()).toHaveText(/^00-CAPA-SOL-\d{6,}\.pdf$/);
+    expect(await entradas.count()).toBeGreaterThan(1);
+    await narrador.aposFala(0.2);
     await narrador.apontar(page.locator(".l .n", { hasText: "titulos.xlsx" }));
     await narrador.apontar(page.locator(".l .n", { hasText: "LEIA-ME.txt" }));
-    await narrador.aposFala(0.8);
-    await narrador.apontar(page.locator(".l.pasta .n", { hasText: /SOL-\d{6,}/ }).first());
+    await narrador.aposFala(0.55);
+    await narrador.apontar(pasta);
+    await narrador.aposFala(0.72);
+    await narrador.apontar(entradas.first());
+    await narrador.aposFala(0.88);
+    await narrador.apontar(entradas.nth(1));
   });
 
   // p12 — A planilha

@@ -8,7 +8,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pathToFileURL } from "node:url";
 import { ServidorDublado } from "../documentacao/dublagem.ts";
-import { fotoDoElemento } from "../documentacao/fotos.ts";
+import { destacar, fotoDoElemento } from "../documentacao/fotos.ts";
 
 const AGORA_DO_MANUAL = new Date("2026-11-26T12:00:00-03:00");
 const PROIBIDOS = ["Grant Thornton", "Leonardo Luiz da Silva", "Leonardo Silva", "Raphael Barbosa de Lima", "Raphael Barbosa", "Rafael Campos Cabral", "Rafael Cabral"];
@@ -43,6 +43,12 @@ test("árvore do pacote extraído", async ({ page }) => {
   await expect(page.locator(".l.pasta .n", { hasText: /SOL-\d{6,}/ }).first()).toBeVisible();
   await expect(page.locator(".l.pasta .n", { hasText: /RDDV-\d{6,}/ }).first()).toBeVisible();
   await expect(page.locator(".l .n", { hasText: "(2).PDF" })).toHaveCount(1);
+  // a capa em PDF é a primeira entrada de cada pasta de título, antes dos anexos
+  const pastas = page.locator(".l.pasta + .filhos");
+  expect(await pastas.count()).toBeGreaterThan(1);
+  for (const pasta of await pastas.all()) {
+    await expect(pasta.locator(".l .n").first()).toHaveText(/^00-CAPA-(SOL|RDDV)-\d{6,}\.pdf$/);
+  }
   await expect(page.locator(".titulo b")).toHaveText(/^exportacao-titulos-\d+-\d{8}-\d{4}$/);
   await semTermoProibido(page);
   await fotoDoElemento(janela(page), "pacote-arvore-extraida", { fixosParaEstaticos: [] });
@@ -65,6 +71,8 @@ test("planilha: aba Anexos", async ({ page }) => {
     "Código do título▾", "Tipo do título▾", "Tipo de documento▾", "Nome original▾", "Arquivo no pacote▾", "Tamanho (bytes)▾", "SHA-256▾", "Data de envio▾",
   ]);
   await expect(page.locator("td", { hasText: /\(2\)\.PDF$/ })).toHaveCount(1);
+  // a capa em PDF não é anexo: não tem linha nesta aba
+  await expect(page.locator("td", { hasText: "00-CAPA-" })).toHaveCount(0);
   await semTermoProibido(page);
   await fotoDoElemento(janela(page), "pacote-planilha-anexos", { fixosParaEstaticos: [] });
 });
@@ -75,6 +83,8 @@ test("índice em CSV", async ({ page }) => {
   await expect(page.locator(".linha").nth(1)).toContainText(/^(SOL|RDDV)-\d{6,};(Solicitação|RDDV);/);
   await expect(page.locator(".linha", { hasText: /^SOL-\d{6,};Solicitação;/ }).first()).toBeVisible();
   await expect(page.locator(".linha", { hasText: /^RDDV-\d{6,};RDDV;/ }).first()).toBeVisible();
+  // a capa em PDF não é anexo: não tem linha no índice
+  await expect(page.locator(".linha", { hasText: "00-CAPA-" })).toHaveCount(0);
   await semTermoProibido(page);
   await fotoDoElemento(janela(page), "pacote-indice-csv", { fixosParaEstaticos: [] });
 });
@@ -88,6 +98,9 @@ test("LEIA-ME.txt", async ({ page }) => {
   await expect(page.getByText("- Tipo de título: Ambos (Solicitações e RDDVs)")).toBeVisible();
   await expect(page.getByText(/^- Período da solicitação \(RDDV: cadastro\): de \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
   await expect(page.getByText("- Incluir anexos: Sim")).toBeVisible();
+  // a capa em PDF de cada título e o campo capa do indice.json
+  await expect(page.getByText("- 00-CAPA-<código>.pdf, o primeiro arquivo de cada pasta: a capa do título, com a tela da solicitação ou do")).toBeVisible();
+  await expect(page.getByText("aba Anexos da planilha nem nos totais. O indice.json a lista em titulos[].capa, com o tamanho e o SHA-256.")).toBeVisible();
   await semTermoProibido(page);
   await fotoDoElemento(janela(page), "pacote-leia-me", { fixosParaEstaticos: [] });
 });
@@ -105,4 +118,30 @@ test("prévia do Pagamentos.xlsx", async ({ page }) => {
   await expect(linhaRddv.locator("td").nth(4)).toHaveText("");
   await semTermoProibido(page);
   await fotoDoElemento(janela(page), "pagamentos-excel-previa", { fixosParaEstaticos: [] });
+});
+
+/** A página da capa mostra a primeira página do PDF como imagem; confere que a imagem carregou antes de fotografar. */
+async function capaCarregada(page: Page, tipo: "SOL" | "RDDV"): Promise<void> {
+  await expect(page.locator(".titulo b")).toHaveText(new RegExp(`^00-CAPA-${tipo}-\\d{6,}\\.pdf$`));
+  await expect(page.locator("#capa")).toBeVisible();
+  await expect(page.locator("#capa")).toHaveJSProperty("complete", true);
+  expect(await page.locator("#capa").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(500);
+  await expect(page.locator("#destaque-centro-custo")).toBeAttached();
+  await semTermoProibido(page);
+}
+
+test("capa em PDF de uma solicitação, com o centro de custo em destaque", async ({ page }) => {
+  await abrir(page, "capa-solicitacao");
+  await capaCarregada(page, "SOL");
+  const apagar = await destacar(page, page.locator("#destaque-centro-custo"));
+  await fotoDoElemento(janela(page), "pacote-capa-pdf", { fixosParaEstaticos: [] });
+  await apagar();
+});
+
+test("capa em PDF de um RDDV, com o centro de custo em destaque", async ({ page }) => {
+  await abrir(page, "capa-rddv");
+  await capaCarregada(page, "RDDV");
+  const apagar = await destacar(page, page.locator("#destaque-centro-custo"));
+  await fotoDoElemento(janela(page), "pacote-capa-rddv", { fixosParaEstaticos: [] });
+  await apagar();
 });

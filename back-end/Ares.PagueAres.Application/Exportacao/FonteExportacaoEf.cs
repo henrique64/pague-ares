@@ -96,7 +96,8 @@ namespace Ares.PagueAres.Application.Exportacao
                     s.DataAprovacaoFinanceiro,
                     s.ObservacaoSetor ?? "",
                     RotulosExportacao.StatusContabil(s.StatusContabilidade),
-                    s.DataAprovacaoContabil);
+                    s.DataAprovacaoContabil,
+                    s.TipoAutorizacao);
             }).ToList();
         }
 
@@ -167,7 +168,9 @@ namespace Ares.PagueAres.Application.Exportacao
                     r.DataAprovacaoFinanceiro,
                     r.ObservacaoSetor ?? "",
                     RotulosExportacao.StatusContabil(r.StatusContabilidade),
-                    r.DataAprovacaoContabil);
+                    r.DataAprovacaoContabil,
+                    r.TipoAutorizacao,
+                    r.TipoViagem);
             }).ToList();
         }
 
@@ -197,7 +200,8 @@ namespace Ares.PagueAres.Application.Exportacao
                     RotulosExportacao.TipoDespesa(d.TipoDespesa),
                     d.Moeda,
                     d.Quantidade,
-                    d.Valor))
+                    d.Valor,
+                    d.TipoDespesa))
                 .ToList();
         }
 
@@ -247,7 +251,8 @@ namespace Ares.PagueAres.Application.Exportacao
                     l.IdTipoDocumento,
                     string.IsNullOrWhiteSpace(l.TipoDocumentoNome) ? RotulosExportacao.TipoDocumentoPadrao : l.TipoDocumentoNome.Trim(),
                     l.NomeArquivo ?? "",
-                    l.DataCriacao))
+                    l.DataCriacao,
+                    l.Indice))
                 .ToList();
         }
 

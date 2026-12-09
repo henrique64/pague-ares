@@ -11,8 +11,18 @@ namespace Ares.PagueAres.Application.Exportacao
         string CodigoTitulo, TipoTituloExportacao TipoTitulo, string TipoDocumento, string NomeOriginal,
         string Arquivo, string CaminhoRelativo, long TamanhoBytes, string Sha256, DateTime DataCriacao);
 
-    /// <summary>Título exportado, com a quantidade de anexos que entraram no pacote.</summary>
-    public sealed record TituloPacoteExportacao(string Codigo, TipoTituloExportacao Tipo, int Id, int QuantidadeAnexos);
+    /// <summary>
+    /// Capa em PDF de um título, já escrita no pacote, com tamanho e SHA-256 calculados sobre os bytes gravados. Não é um
+    /// anexo: fica fora de <see cref="ArquivoPacoteExportacao"/>, do <c>indice.csv</c>, dos totais e do limite de bytes, e
+    /// só aparece em <c>titulos[].capa</c> do <c>indice.json</c>.
+    /// </summary>
+    public sealed record CapaPacoteExportacao(string Arquivo, string CaminhoRelativo, long TamanhoBytes, string Sha256);
+
+    /// <summary>
+    /// Título exportado, com a quantidade de anexos que entraram no pacote e a capa em PDF (nula quando o filtro não inclui
+    /// anexos). A pasta do título existe quando há capa ou anexos.
+    /// </summary>
+    public sealed record TituloPacoteExportacao(string Codigo, TipoTituloExportacao Tipo, int Id, int QuantidadeAnexos, CapaPacoteExportacao? Capa);
 
     /// <summary>Totais do pacote, gravados no <c>indice.json</c>.</summary>
     public sealed record TotaisPacoteExportacao(int Solicitacoes, int Rddvs, int Despesas, int Anexos, long BytesAnexos);
@@ -26,9 +36,13 @@ namespace Ares.PagueAres.Application.Exportacao
         /// Versão do formato do <c>indice.json</c> (campo <c>versao</c>). A versão 2 grava o tipo do título como
         /// <c>Solicitação</c> ou <c>RDDV</c>, o nome da aba Anexos da planilha (na versão 1, <c>Solicitacao</c> e
         /// <c>Rddv</c>), e o <c>geradoEm</c> com o deslocamento do fuso da exportação, <c>Exportacao:FusoHorario</c>
-        /// (na versão 1, o do servidor).
+        /// (na versão 1, o do servidor). A versão 3 acrescenta a cada item de <c>titulos</c> o campo <c>capa</c>, depois de
+        /// <c>quantidadeAnexos</c>, com o arquivo, o caminho, o tamanho e o SHA-256 da capa em PDF do título (<c>null</c>
+        /// quando o filtro não inclui anexos); e <c>pasta</c> passa a valer também para o título que só tem a capa, sem
+        /// anexo (na versão 2, só havia pasta com anexos). <c>totais</c>, <c>arquivos</c> e o <c>indice.csv</c> não
+        /// mudam: a capa não é anexo e nunca aparece neles.
         /// </summary>
-        public const int VersaoIndiceJson = 2;
+        public const int VersaoIndiceJson = 3;
 
         private static readonly byte[] BomUtf8 = [0xEF, 0xBB, 0xBF];
 
@@ -114,8 +128,9 @@ namespace Ares.PagueAres.Application.Exportacao
 
         /// <summary>
         /// Escreve o <c>indice.json</c> (UTF-8 sem BOM, camelCase, indentado). <paramref name="titulos"/> traz todos os
-        /// títulos exportados, inclusive os sem anexo (com <c>pasta: null</c>); <paramref name="arquivos"/> vai na
-        /// mesma ordem do CSV.
+        /// títulos exportados, inclusive os sem anexo: com a capa de cada um (<c>capa</c>) e a pasta (<c>pasta</c>) quando há
+        /// capa ou anexos, e com <c>pasta: null</c> e <c>capa: null</c> quando o filtro não inclui anexos;
+        /// <paramref name="arquivos"/> traz só os anexos, na mesma ordem do CSV.
         /// </summary>
         public static Task EscreverJsonAsync(Stream destino, int idExportacao, DateTimeOffset geradoEm, FiltroExportacaoDto filtros,
             TotaisPacoteExportacao totais, IEnumerable<TituloPacoteExportacao> titulos, IEnumerable<ArquivoPacoteExportacao> arquivos,
@@ -134,7 +149,9 @@ namespace Ares.PagueAres.Application.Exportacao
                 Filtros: filtros,
                 Totais: totais,
                 Titulos: titulos.Select(t => new TituloIndiceJson(
-                    t.Codigo, NomeTipoTitulo(t.Tipo), t.Id, t.QuantidadeAnexos > 0 ? t.Codigo + "/" : null, t.QuantidadeAnexos)),
+                    t.Codigo, NomeTipoTitulo(t.Tipo), t.Id, t.Capa is not null || t.QuantidadeAnexos > 0 ? t.Codigo + "/" : null,
+                    t.QuantidadeAnexos,
+                    t.Capa is null ? null : new CapaIndiceJson(t.Capa.Arquivo, t.Capa.CaminhoRelativo, t.Capa.TamanhoBytes, t.Capa.Sha256))),
                 Arquivos: arquivos.Select(a => new ArquivoIndiceJson(
                     a.CodigoTitulo, NomeTipoTitulo(a.TipoTitulo), a.TipoDocumento, a.NomeOriginal, a.Arquivo,
                     a.CaminhoRelativo, a.TamanhoBytes, a.Sha256)));
@@ -146,7 +163,9 @@ namespace Ares.PagueAres.Application.Exportacao
             int Versao, int ExportacaoId, DateTimeOffset GeradoEm, FiltroExportacaoDto Filtros, TotaisPacoteExportacao Totais,
             IEnumerable<TituloIndiceJson> Titulos, IEnumerable<ArquivoIndiceJson> Arquivos);
 
-        private sealed record TituloIndiceJson(string Codigo, string Tipo, int Id, string? Pasta, int QuantidadeAnexos);
+        private sealed record TituloIndiceJson(string Codigo, string Tipo, int Id, string? Pasta, int QuantidadeAnexos, CapaIndiceJson? Capa);
+
+        private sealed record CapaIndiceJson(string Arquivo, string CaminhoRelativo, long TamanhoBytes, string Sha256);
 
         private sealed record ArquivoIndiceJson(
             string Titulo, string TipoTitulo, string TipoDocumento, string NomeOriginal, string Arquivo,

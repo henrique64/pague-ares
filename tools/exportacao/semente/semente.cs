@@ -657,7 +657,8 @@ static async Task InserirAnexosAsync(SqlConnection conn, SqlTransaction tx, Ctx 
         P(cmd, "@Tipo", System.Data.SqlDbType.Int, tipoDoc);
         P(cmd, "@Usuario", System.Data.SqlDbType.Int, idUsuario);
         P(cmd, "@Data", System.Data.SqlDbType.DateTime, dataBase.AddHours(rng.Next(1, 20)));
-        P(cmd, "@Indice", System.Data.SqlDbType.Int, a);
+        // Como o front (create-request: documentos.length + 1), o índice do anexo começa em 1: a capa mostra "DOC 1".
+        P(cmd, "@Indice", System.Data.SqlDbType.Int, a + 1);
         P(cmd, "@Nome", System.Data.SqlDbType.VarChar, nome.Length > 256 ? nome[..256] : nome, 256);
         // Como o front (file.type no upload), CaminhoArquivo guarda o tipo de mídia; o PreviewController o usa no File(...).
         P(cmd, "@Caminho", System.Data.SqlDbType.VarChar, tipoMidia, 1024);

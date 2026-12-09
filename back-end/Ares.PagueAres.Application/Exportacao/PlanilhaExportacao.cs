@@ -38,20 +38,24 @@ namespace Ares.PagueAres.Application.Exportacao
         public static readonly IReadOnlyList<string> ColunasAnexos = Nomes(ColunasAnx());
 
         /// <summary>
-        /// Escreve a planilha em <paramref name="destino"/>. A quantidade de anexos de cada título e os hiperlinks
-        /// para as pastas saem de <paramref name="arquivos"/> (os anexos que de fato entraram no pacote).
+        /// Escreve a planilha em <paramref name="destino"/>. A quantidade de anexos de cada título e a aba Anexos saem de
+        /// <paramref name="arquivos"/> (os anexos que de fato entraram no pacote). O hiperlink do código para a pasta
+        /// <c>&lt;código&gt;/</c> sai de <paramref name="titulosComPasta"/>, os códigos dos títulos que têm pasta no pacote
+        /// (com a capa em PDF ou com anexos): a capa não é anexo, então um título só com capa tem link e quantidade 0.
         /// </summary>
         public static void Escrever(Stream destino,
             IReadOnlyList<SolicitacaoExportacao> solicitacoes,
             IReadOnlyList<RddvExportacao> rddvs,
             IReadOnlyList<DespesaRddvExportacao> despesas,
-            IReadOnlyList<ArquivoPacoteExportacao> arquivos)
+            IReadOnlyList<ArquivoPacoteExportacao> arquivos,
+            IReadOnlySet<string> titulosComPasta)
         {
             ArgumentNullException.ThrowIfNull(destino);
             ArgumentNullException.ThrowIfNull(solicitacoes);
             ArgumentNullException.ThrowIfNull(rddvs);
             ArgumentNullException.ThrowIfNull(despesas);
             ArgumentNullException.ThrowIfNull(arquivos);
+            ArgumentNullException.ThrowIfNull(titulosComPasta);
 
             var anexosPorTitulo = arquivos
                 .GroupBy(a => a.CodigoTitulo, StringComparer.Ordinal)
@@ -59,8 +63,8 @@ namespace Ares.PagueAres.Application.Exportacao
 
             using var pasta = new XLWorkbook();
 
-            EscreverSolicitacoes(pasta.AddWorksheet(AbaSolicitacoes), solicitacoes, anexosPorTitulo);
-            EscreverRddvs(pasta.AddWorksheet(AbaRddvs), rddvs, anexosPorTitulo);
+            EscreverSolicitacoes(pasta.AddWorksheet(AbaSolicitacoes), solicitacoes, anexosPorTitulo, titulosComPasta);
+            EscreverRddvs(pasta.AddWorksheet(AbaRddvs), rddvs, anexosPorTitulo, titulosComPasta);
             EscreverDespesas(pasta.AddWorksheet(AbaDespesas), despesas);
             EscreverAnexos(pasta.AddWorksheet(AbaAnexos), arquivos);
 
@@ -68,7 +72,7 @@ namespace Ares.PagueAres.Application.Exportacao
         }
 
         private static void EscreverSolicitacoes(IXLWorksheet aba, IReadOnlyList<SolicitacaoExportacao> solicitacoes,
-            Dictionary<string, int> anexosPorTitulo)
+            Dictionary<string, int> anexosPorTitulo, IReadOnlySet<string> titulosComPasta)
         {
             var colunas = ColunasSol();
             PrepararAba(aba, colunas);
@@ -80,7 +84,7 @@ namespace Ares.PagueAres.Application.Exportacao
                 int quantidadeAnexos = anexosPorTitulo.GetValueOrDefault(codigo);
                 var l = new Linha(aba, linha++);
 
-                l.Codigo(codigo, quantidadeAnexos > 0);
+                l.Codigo(codigo, titulosComPasta.Contains(codigo));
                 l.Inteiro(s.Id);
                 l.Texto(s.TipoSolicitacao);
                 l.Texto(s.TipoPagamento);
@@ -121,7 +125,8 @@ namespace Ares.PagueAres.Application.Exportacao
             FinalizarAba(aba, colunas.Count, linha - 1);
         }
 
-        private static void EscreverRddvs(IXLWorksheet aba, IReadOnlyList<RddvExportacao> rddvs, Dictionary<string, int> anexosPorTitulo)
+        private static void EscreverRddvs(IXLWorksheet aba, IReadOnlyList<RddvExportacao> rddvs, Dictionary<string, int> anexosPorTitulo,
+            IReadOnlySet<string> titulosComPasta)
         {
             var colunas = ColunasRddv();
             PrepararAba(aba, colunas);
@@ -133,7 +138,7 @@ namespace Ares.PagueAres.Application.Exportacao
                 int quantidadeAnexos = anexosPorTitulo.GetValueOrDefault(codigo);
                 var l = new Linha(aba, linha++);
 
-                l.Codigo(codigo, quantidadeAnexos > 0);
+                l.Codigo(codigo, titulosComPasta.Contains(codigo));
                 l.Inteiro(r.Id);
                 l.Texto(r.TipoRelatorio);
                 l.Texto(r.NomeFuncionario);
@@ -321,10 +326,10 @@ namespace Ares.PagueAres.Application.Exportacao
 
             public void SimNao(bool? valor) => Texto(valor is null ? null : valor.Value ? "Sim" : "Não");
 
-            /// <summary>Código do título; com anexos, ganha hiperlink relativo para a pasta <c>&lt;código&gt;/</c>.</summary>
-            public void Codigo(string codigo, bool temAnexos)
+            /// <summary>Código do título; com pasta no pacote (capa ou anexos), ganha hiperlink relativo para <c>&lt;código&gt;/</c>.</summary>
+            public void Codigo(string codigo, bool temPasta)
             {
-                if (temAnexos)
+                if (temPasta)
                 {
                     Link(codigo, codigo + "/");
                 }

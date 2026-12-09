@@ -10,7 +10,24 @@
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.8" />
+    <!-- Capa em PDF da exportação. Fixo em exatamente 6.2.4 ("[6.2.4]": o NuGet não aceita outra versão), a última com
+         licença MIT: a 6.5.0 passou a AGPL-3.0. CapaExportacaoTests confere a versão do assembly. -->
+    <PackageReference Include="PDFsharp-MigraDoc" Version="[6.2.4]" />
     <PackageReference Include="System.DirectoryServices.AccountManagement" Version="10.0.8" />
+  </ItemGroup>
+
+  <!-- Fonte e logo da capa em PDF da exportação (Exportacao/Capa), embutidos para não depender das fontes do sistema:
+       a imagem aspnet:10.0 (Linux) não tem nenhuma. A Roboto é a completa (latino, grego e cirílico; origem e licença em
+       Recursos/LICENCAS.md). O LogicalName é o nome que ResolvedorFontesCapa e o renderizador procuram. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Exportacao\Capa\Recursos\Roboto-Regular.ttf" LogicalName="Ares.PagueAres.Capa.Roboto-Regular.ttf" />
+    <EmbeddedResource Include="Exportacao\Capa\Recursos\Roboto-Bold.ttf" LogicalName="Ares.PagueAres.Capa.Roboto-Bold.ttf" />
+    <EmbeddedResource Include="Exportacao\Capa\Recursos\ares_report.png" LogicalName="Ares.PagueAres.Capa.Logo.png" />
+  </ItemGroup>
+
+  <!-- Os testes da capa pedem ao MigraDoc em que página cada tabela caiu (RenderizadorCapa.MontarDocumento é internal). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ares.PagueAres.Tests.Unit" />
   </ItemGroup>
 
   <ItemGroup>
