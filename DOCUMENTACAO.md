@@ -254,7 +254,7 @@ front-end/
 
 ### 5.1 Controllers
 
-Todos usam `[Route("api/[controller]")]` e `[Authorize]`, salvo `AuthController` (`[AllowAnonymous]`). **Não há versionamento de rotas** (nada como `/api/v1`): a "versão da API" é a propriedade `<Version>` do `Ares.PagueAres.API.csproj` (atualmente `26.12.1.1`), e o documento OpenAPI declara `Info.Version = "v1"`.
+Todos usam `[Route("api/[controller]")]` e `[Authorize]`, salvo `AuthController` (`[AllowAnonymous]`). **Não há versionamento de rotas** (nada como `/api/v1`): a "versão da API" é a propriedade `<Version>` do `Ares.PagueAres.API.csproj` (atualmente `26.12.2.1`), e o documento OpenAPI declara `Info.Version = "v1"`.
 
 #### AuthController — `/api/auth`
 | Método | Rota | Descrição |
