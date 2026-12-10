@@ -89,7 +89,7 @@ Assim, um job nunca fica preso em `Processando` até o próximo reinício, e o l
 
 Referência de volume: cerca de **25 títulos por dia útil e 5 MB de anexos por título**, ou seja, cerca de **2,5 GB de anexos por mês**. Anexos PDF e imagem quase não comprimem, então o ZIP tem praticamente o tamanho dos anexos.
 
-Com a opção `Incluir anexos` marcada, cada título (também o que não tem anexo) ganha ainda a capa em PDF, gerada pelo próprio servidor com PDFsharp/MigraDoc (sem ler o conteúdo dos anexos). Cada capa tem cerca de 45 KB, e um pacote de 500 títulos cresce cerca de 22 MB. Esse acréscimo conta no espaço em disco da pasta de exportação, mas não em `MaxBytesPorExportacao`, que limita só os anexos. Para o dimensionamento abaixo, some às exportações grandes o espaço das capas (da ordem de 30 KB por título).
+Com a opção `Incluir anexos` marcada, cada título (também o que não tem anexo) ganha ainda a capa em PDF, gerada pelo próprio servidor com PDFsharp/MigraDoc (sem ler o conteúdo dos anexos). Cada capa tem cerca de 45 KB, e um pacote de 500 títulos cresce cerca de 22 MB. Esse acréscimo conta no espaço em disco da pasta de exportação, mas não em `MaxBytesPorExportacao`, que limita só os anexos. Para o dimensionamento abaixo, some às exportações grandes o espaço das capas (cerca de 45 KB por título).
 
 Cálculo de uma estimativa conservadora:
 

@@ -81,7 +81,7 @@ No perfil de desenvolvimento (`ASPNETCORE_ENVIRONMENT=Development`) a API public
 
 Os perfis do `launchSettings.json` abrem o navegador direto em `/scalar/v1`.
 
-**Versionamento:** a versão da API é a propriedade `<Version>` do `Ares.PagueAres.API.csproj` (hoje `26.12.1.1`). O documento OpenAPI declara `Info.Version = "v1"`, mas **as rotas não são versionadas** (não há `/api/v1/...` nem `Asp.Versioning`); todas ficam em `/api/<controller>`.
+**Versionamento:** a versão da API é a propriedade `<Version>` do `Ares.PagueAres.API.csproj` (hoje `26.12.2.1`). O documento OpenAPI declara `Info.Version = "v1"`, mas **as rotas não são versionadas** (não há `/api/v1/...` nem `Asp.Versioning`); todas ficam em `/api/<controller>`.
 
 ### Banco de dados em desenvolvimento
 
